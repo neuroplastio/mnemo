@@ -7,7 +7,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
   background: linear-gradient(90deg, transparent, #4b5cff 20%, #8a5cff 80%, transparent); opacity: .6; }
 
 /* An alien: the host runs its fall, from the top to the ground. */
-.al { position: absolute; top: -6%; transform: translateX(-50%); display: flex; flex-direction: column;
+.al { position: absolute; z-index: 2; top: -6%; transform: translateX(-50%); display: flex; flex-direction: column;
   align-items: center; gap: 6px; animation: fall linear forwards; }
 @keyframes fall { from { top: -6%; } to { top: 80%; } }
 .ship { position: relative; width: 38px; height: 24px; border-radius: 19px 19px 8px 8px;
@@ -58,17 +58,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .best { margin-left: auto; }
 .dim { color: #8c97bd; }
 
-.bar { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 8px; font-size: 20px; }
+/* The typing box sits in the middle of the field, where the eyes already
+   are; aliens fall over it. */
+.bar { position: absolute; left: 50%; top: 44%; transform: translateX(-50%); z-index: 1;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.bar .line { display: flex; align-items: center; gap: 8px; min-width: 220px; justify-content: center;
+  padding: 6px 16px; border-radius: 8px; font-size: 22px;
+  background: rgba(14, 18, 44, .55); border: 1px solid rgba(90, 111, 255, .35); }
 .prompt { color: #7f95ff; }
 .in { color: #fff; font-weight: 600; white-space: pre; }
 .caret { width: 10px; height: 22px; background: #7f95ff; animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.status { margin-left: 24px; font-size: 15px; }
+.status { font-size: 15px; height: 20px; white-space: pre; }
 .status.hit { color: #5bffa0; } .status.miss { color: #ff6a88; } .status.refused { color: #ffcf6a; }
 .status.wave { color: #c79bff; }
 .stats { position: absolute; right: 18px; bottom: 18px; color: #6f7aa0; font-size: 13px; }
 
-.over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+.over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; background: rgba(5, 6, 13, .72); text-align: center; }
 .over .big { font-size: 44px; font-weight: 800; letter-spacing: .08em; color: #fff; }
 .over b { color: #ffcf6a; font-weight: 600; }
@@ -82,3 +88,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .menu .on { color: #e6ebff; background: #1b2a6b; }
 .menu .note { color: #6f7aa0; }
 .over .dim { margin-top: 10px; }
+.levels { display: flex; gap: 8px; margin-top: 6px; }
+.level { padding: 3px 12px; border-radius: 6px; color: #6f7aa0; border: 1px solid #2a3260; }
+.level.on { color: #e6ebff; background: #1b2a6b; border-color: #5a6fff; }

@@ -15,7 +15,6 @@ import (
 const (
 	topPct    = -6.0
 	groundPct = 80.0
-	lives     = 3
 	maxLive   = 18
 )
 
@@ -30,6 +29,18 @@ const (
 	// shares, and it fires as soon as one is left, like a link hint.
 	IDs = "ids"
 )
+
+// levels are the difficulties: how much longer aliens take to fall and
+// to come than on normal, and the lives a game starts with.
+var levels = []struct {
+	Name      string
+	fall, gap float64
+	lives     int
+}{
+	{"easy", 1.6, 1.5, 5},
+	{"normal", 1, 1, 3},
+	{"hard", 0.7, 0.65, 2},
+}
 
 // kinds are plx's kinds of resource, a letter each in front of the id; each
 // has an index of its own. Names mode uses only the first.
@@ -47,6 +58,7 @@ type alien struct {
 	ref   mnemo.Ref
 	key   string // element id
 	clone bool   // renamed to another live alien's name (names mode)
+	tag   string // the longest id tag it has been shown with (names mode)
 	rift  bool   // handed out by the rift's index, out of touch with ours
 	x     float64
 	born  time.Time
@@ -80,6 +92,7 @@ type Game struct {
 	beams   int
 	CannonX float64
 
+	Level                           int // index into levels
 	Score, Best, Lives, Wave, Combo int
 	Kills, Typed, Shown             int
 	toSpawn                         int
@@ -111,7 +124,7 @@ type beam struct {
 }
 
 func newGame(seed uint64, mode string, now func() time.Time) *Game {
-	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), wall: now, CannonX: 50, Mode: mode}
+	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), wall: now, CannonX: 50, Mode: mode, Level: 1}
 	g.now = g.clock
 	g.binds = g.bindings()
 	g.reset()
@@ -150,7 +163,7 @@ func (g *Game) reset() {
 	g.rift = mnemo.NewIndex(mnemo.Config{Machine: "rift", Lead: g.lead("p")})
 	g.aliens = nil
 	g.Input, g.Status, g.StatusK = "", "", ""
-	g.Score, g.Lives, g.Wave, g.Combo, g.Kills, g.Typed, g.Shown = 0, lives, 0, 0, 0, 0, 0
+	g.Score, g.Lives, g.Wave, g.Combo, g.Kills, g.Typed, g.Shown = 0, levels[g.Level].lives, 0, 0, 0, 0, 0
 	g.Over = false
 	g.nextWave()
 }
@@ -247,7 +260,7 @@ func (g *Game) spawn(now time.Time) {
 		}
 		a.x = 8 + g.rng.Float64()*80
 	}
-	secs := max(7, 16-0.8*float64(g.Wave)) * (0.85 + 0.3*g.rng.Float64())
+	secs := max(7, 16-0.8*float64(g.Wave)) * (0.85 + 0.3*g.rng.Float64()) * levels[g.Level].fall
 	a.dur = time.Duration(secs * float64(time.Second))
 	g.aliens = append(g.aliens, a)
 }
@@ -288,10 +301,31 @@ func (g *Game) shown(a *alien) string {
 		return a.kind + a.ref.ID
 	}
 	if s, ok := g.ix["p"].Show(a.ref); ok {
+		if s.Machine == "" && len(a.tag) > len(s.Prefix) {
+			// The tag it was shown with still picks it out, so it
+			// stays: a person who learned "country s" can type it.
+			return s.Name + " " + a.tag
+		}
 		return mnemo.Format(s)
 	}
 	e, _ := g.ix["p"].Get(a.ref)
 	return e.Name
+}
+
+// remember keeps each alien's tag as it grows, for when its name stops
+// being shared.
+func (g *Game) remember() {
+	if g.Mode != Names {
+		return
+	}
+	for _, a := range g.aliens {
+		if a.dead {
+			continue
+		}
+		if s, ok := g.ix["p"].Show(a.ref); ok && len(s.Prefix) > len(a.tag) {
+			a.tag = s.Prefix
+		}
+	}
 }
 
 // need is the part of the shown form to type, d[start:end]: the
@@ -362,6 +396,9 @@ func (g *Game) key(k string) {
 			g.Mode = map[string]string{Names: IDs, IDs: Names}[g.Mode]
 			g.sfx.play("keyclick")
 			return
+		case "left", "right", "d":
+			g.shiftLevel(k)
+			return
 		case "1":
 			g.Mode = Names
 		case "2":
@@ -400,6 +437,10 @@ func (g *Game) key(k string) {
 			g.sfx.play("keyclick")
 		case "enter", "space":
 			g.menu(pauseMenu[g.Sel].Key)
+		case "left", "right":
+			if pauseMenu[g.Sel].Key == "d" {
+				g.shiftLevel(k)
+			}
 		case "escape":
 			g.menu("esc")
 		default:
@@ -439,6 +480,7 @@ var pauseMenu = []struct{ Key, Label string }{
 	{"r", "restart"},
 	{"1", "new game: names"},
 	{"2", "new game: plx ids"},
+	{"d", "difficulty"},
 	{"m", "sound"},
 	{"ctrl+q", "quit"},
 }
@@ -451,6 +493,8 @@ func (g *Game) menu(k string) {
 	case "m":
 		g.Muted = g.sfx.toggle()
 		g.sfx.play("mute")
+	case "d":
+		g.shiftLevel(k)
 	case "ctrl+q":
 		if g.quit != nil {
 			g.quit()
@@ -467,6 +511,20 @@ func (g *Game) menu(k string) {
 		g.reset()
 		g.sfx.play("start")
 	}
+}
+
+// shiftLevel moves the difficulty: left eases it, right and d harden it,
+// d wrapping round. Speeds change at once; lives with the next game.
+func (g *Game) shiftLevel(k string) {
+	switch k {
+	case "left":
+		g.Level = max(g.Level-1, 0)
+	case "right":
+		g.Level = min(g.Level+1, len(levels)-1)
+	default:
+		g.Level = (g.Level + 1) % len(levels)
+	}
+	g.sfx.play("keyclick")
 }
 
 // typedID reads the input as plx would read a typed id: the kind letter,
@@ -616,12 +674,13 @@ func (g *Game) tick() {
 		if now.After(g.nextSpawn) && g.live() < maxLive {
 			g.spawn(now)
 			g.toSpawn--
-			gap := max(0.45, 1.5-0.12*float64(g.Wave)) * (0.7 + 0.6*g.rng.Float64())
+			gap := max(0.45, 1.5-0.12*float64(g.Wave)) * (0.7 + 0.6*g.rng.Float64()) * levels[g.Level].gap
 			g.nextSpawn = now.Add(time.Duration(gap * float64(time.Second)))
 		}
 	} else if g.live() == 0 {
 		g.nextWave()
 	}
+	g.remember()
 	for _, a := range g.aliens {
 		if !a.dead && now.Sub(a.born) >= a.dur {
 			g.landed(a, now)

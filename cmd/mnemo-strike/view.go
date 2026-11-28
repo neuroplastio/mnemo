@@ -29,17 +29,18 @@ func (g *Game) label(a *alien) label {
 		return l
 	}
 	from := -1
+	tagAt := strings.IndexByte(d, ' ') + 1
 	switch {
 	case strings.HasPrefix(strings.ToLower(d), in):
 		from = 0
-	case start > 0 && strings.HasPrefix(d[start:], in):
-		from = start
+	case tagAt > 0 && strings.HasPrefix(a.ref.ID, in): // the tag alone
+		from = tagAt
 	}
 	if from < 0 {
 		l.Off = true
 		return l
 	}
-	to := from + len(in)
+	to := min(from+len(in), len(d))
 	l = label{Pre: d[:from], Typed: d[from:to]}
 	if from == start && to < end {
 		l.Need, l.Rest = d[to:end], d[end:]
@@ -101,7 +102,7 @@ func cannonStyle(g *Game) templ.Attributes {
 }
 
 func (g *Game) hearts() []bool {
-	out := make([]bool, lives)
+	out := make([]bool, max(g.Lives, levels[g.Level].lives))
 	for i := range out {
 		out[i] = i < g.Lives
 	}
@@ -128,7 +129,7 @@ var keyNames = func() []string {
 	for c := '0'; c <= '9'; c++ {
 		ks = append(ks, string(c))
 	}
-	return append(ks, "space", "backspace", "enter", "escape", "up", "down", "mod+w", "mod+u")
+	return append(ks, "space", "backspace", "enter", "escape", "up", "down", "left", "right", "mod+w", "mod+u")
 }()
 
 func (g *Game) bindings() []surfui.KeyBinding {
@@ -155,6 +156,8 @@ func (g *Game) menuNote(key string) string {
 	switch {
 	case key == "m":
 		return soundState(g)
+	case key == "d":
+		return "‹ " + levels[g.Level].Name + " ›"
 	case key == "1" && g.Mode == Names, key == "2" && g.Mode == IDs:
 		return "· playing"
 	}

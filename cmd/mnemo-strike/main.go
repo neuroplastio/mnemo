@@ -35,10 +35,17 @@ func main() {
 	keyGap := flag.Duration("keygap", 180*time.Millisecond, "the bot's time between keys")
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "random seed")
 	mode := flag.String("mode", Names, "names or ids")
+	level := flag.String("level", "normal", "easy, normal or hard")
 	mute := flag.Bool("mute", false, "start with the sound off (m while paused turns it on)")
 	flag.Parse()
 
 	g := newGame(*seed, *mode, time.Now)
+	for i, l := range levels {
+		if l.Name == *level {
+			g.Level = i
+			g.reset()
+		}
+	}
 	sfx, stopSound := newSound(*mute)
 	defer stopSound()
 	g.sfx, g.Muted = sfx, sfx.isMuted()
