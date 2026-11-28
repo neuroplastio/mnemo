@@ -4,15 +4,22 @@ Copyright 2026 neuroplastio
 words/v1.txt is selected, by cmd/mnemo-words, with data from:
 - the concreteness ratings of Brysbaert, Warriner & Kuperman (2014),
   "Concreteness ratings for 40 thousand generally known English word
-  lemmas", Behavior Research Methods 46:904–911;
+  lemmas", Behavior Research Methods 46:904–911, and the SUBTLEX-US word
+  frequencies they carry (Brysbaert & New 2009, "Moving beyond Kučera and
+  Francis", Behavior Research Methods 41:977–990);
 - the word prevalence norms of Brysbaert, Mandera, McCormick & Keuleers
   (2019), "Word prevalence norms for 62,000 English lemmas", Behavior
   Research Methods 51:467–479;
-- the CMU Pronouncing Dictionary, Carnegie Mellon University, under its
-  BSD-style licence (https://github.com/cmusphinx/cmudict).
-Only the derived list of words is kept here, not the data.
+- the CMU Pronouncing Dictionary, Copyright (C) 1993-2015 Carnegie Mellon
+  University, under its BSD-style licence
+  (https://github.com/cmusphinx/cmudict).
+Only the selected list of words is kept here, none of the data: no rating,
+frequency or pronunciation.
 
 words/ldnoobw-en.txt holds the single words of the English "List of Dirty,
-Naughty, Obscene, and Otherwise Bad Words"
+Naughty, Obscene, and Otherwise Bad Words", © 2012–2020 Shutterstock, Inc.
 (https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words),
-licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+licensed under the Creative Commons Attribution 4.0 International License
+(https://creativecommons.org/licenses/by/4.0/). Only its single words are
+kept, without its phrases. It is provided as is, without warranty, as that
+licence says.
