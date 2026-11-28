@@ -1,0 +1,7 @@
+mnemo
+Copyright 2026 neuroplastio
+
+words/v1.txt is selected from the EFF Large Wordlist for Passphrases,
+by the Electronic Frontier Foundation, https://www.eff.org/dice,
+licensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/).
+mnemo keeps 1,024 of its words, one per three-letter prefix.
