@@ -64,6 +64,11 @@ type Config struct {
 	Words *Words
 	// Layout scores typing cost. Default [QWERTY].
 	Layout *Layout
+	// Lead is what a person types before an id's shown prefix, such as a
+	// program's kind letter ("p" for "pk3"): the prefix's typing cost is
+	// scored as it follows Lead, so "tf", one finger twice, costs more
+	// than "tj". Default none.
+	Lead string
 	// Candidates is how many random ids [Index.New] draws to choose from.
 	// Default 64.
 	Candidates int

@@ -113,14 +113,23 @@ func newGame(seed uint64, mode string, now func() time.Time) *Game {
 func (g *Game) reset() {
 	g.ix = map[string]*mnemo.Index{}
 	for _, k := range kinds {
-		g.ix[k.letter] = mnemo.NewIndex(mnemo.Config{Machine: "here"})
+		g.ix[k.letter] = mnemo.NewIndex(mnemo.Config{Machine: "here", Lead: g.lead(k.letter)})
 	}
-	g.rift = mnemo.NewIndex(mnemo.Config{Machine: "rift"})
+	g.rift = mnemo.NewIndex(mnemo.Config{Machine: "rift", Lead: g.lead("p")})
 	g.aliens = nil
 	g.Input, g.Status, g.StatusK = "", "", ""
 	g.Score, g.Lives, g.Wave, g.Combo, g.Kills, g.Typed, g.Shown = 0, lives, 0, 0, 0, 0, 0
 	g.Over = false
 	g.nextWave()
+}
+
+// lead is what a person types before an id's prefix: in ids mode the
+// kind letter, so the generator picks prefixes cheap to type after it.
+func (g *Game) lead(kind string) string {
+	if g.Mode == IDs {
+		return kind
+	}
+	return ""
 }
 
 func (g *Game) nextWave() {

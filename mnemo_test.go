@@ -118,8 +118,27 @@ func TestLayoutCost(t *testing.T) {
 	if !(QWERTY.Cost("fj") < QWERTY.Cost("fr")) {
 		t.Error("switching hands should cost less than the same finger")
 	}
-	if QWERTY.Cost("") != 0 {
-		t.Error("nothing costs nothing")
+	// After any key, a key for the same finger costs more than any key
+	// for another: what the generator weighs after a lead letter.
+	for _, l := range []*Layout{QWERTY, Colemak, Dvorak} {
+		for a, pa := range l.keys {
+			worst, cheapSame := 0.0, 1e9
+			var worstB, sameB rune
+			for b, pb := range l.keys {
+				c := l.Cost(string([]rune{a, b}))
+				if pa.hand == pb.hand && pa.finger == pb.finger {
+					if c < cheapSame {
+						cheapSame, sameB = c, b
+					}
+				} else if c > worst {
+					worst, worstB = c, b
+				}
+			}
+			if cheapSame <= worst {
+				t.Errorf("%s: %q costs %.2f, one finger twice, no more than %q's %.2f",
+					l.Name(), string([]rune{a, sameB}), cheapSame, string([]rune{a, worstB}), worst)
+			}
+		}
 	}
 }
 
@@ -310,6 +329,34 @@ func TestNewIsDeterministic(t *testing.T) {
 	for i := range a {
 		if a[i] != b[i] {
 			t.Fatalf("run %d differs: %q vs %q", i, a[i], b[i])
+		}
+	}
+}
+
+// TestNewScoresAfterLead: with a lead letter, the first characters of new
+// ids are cheap to type after it, not alone: after "t", never "f" (the
+// same finger) and never "r", "g", "v" or "b" either.
+func TestNewScoresAfterLead(t *testing.T) {
+	now := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	firsts := func(lead string) map[byte]int {
+		out := map[byte]int{}
+		for seed := range uint64(200) {
+			ix := NewIndex(Config{Machine: "m", Lead: lead})
+			e, err := ix.New(now, rand.New(rand.NewPCG(seed, 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[e.ID[0]]++
+		}
+		return out
+	}
+	if n := firsts("")['f']; n == 0 {
+		t.Fatalf("no lead: want f among the cheapest single keys")
+	}
+	got := firsts("t")
+	for _, c := range "frgvbt" {
+		if got[byte(c)] > 0 {
+			t.Errorf("lead t: %d new ids start %q, the same finger as t: %v", got[byte(c)], c, got)
 		}
 	}
 }

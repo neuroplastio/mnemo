@@ -34,7 +34,9 @@ ix.Remove(mnemo.Ref{ID: e.ID}, now)
   4. the oldest freed;
   5. no shown form made longer;
   6. a short prefix;
-  7. a prefix with cheap keys on QWERTY, Colemak or Dvorak.
+  7. a prefix with cheap keys on QWERTY, Colemak or Dvorak, scored as
+     typed after `Config.Lead` (a kind letter, say) when the program
+     sets one.
 
   Ties are picked at random, so machines out of touch still draw apart.
 - **No files, no clock, no store.** The program passes time and randomness

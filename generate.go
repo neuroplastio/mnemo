@@ -33,8 +33,8 @@ type candidate struct {
 //  6. no prefix of the id shown alone by a resource freed within the
 //     window, then the one freed longest ago;
 //  7. the shortest own prefix;
-//  8. a shown prefix whose typing cost is within Tolerance of the
-//     cheapest.
+//  8. a shown prefix whose typing cost, typed after Lead, is within
+//     Tolerance of the cheapest.
 //
 // A freed prefix ranks below the word: a one-character prefix covers a
 // thirty-second of all ids, and under churn freed ones would crowd out
@@ -131,7 +131,7 @@ func (ix *Index) score(id string, shared []string, now time.Time) candidate {
 		}
 	}
 	c.prefixLen = ix.prefixLen(ix.ids, id)
-	c.cost = ix.cfg.Layout.Cost(id[:c.prefixLen])
+	c.cost = ix.cfg.Layout.Cost(ix.cfg.Lead+id[:c.prefixLen]) - ix.cfg.Layout.Cost(ix.cfg.Lead)
 	return c
 }
 

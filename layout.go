@@ -4,8 +4,9 @@ package mnemo
 //
 // The score is in keystroke equivalents: each key costs 1, plus a strain
 // from carpalx's model mod_01 (finger travel, row and finger penalties),
-// plus a stroke term between consecutive keys that charges the same hand
-// and, more, the same finger. Lower is easier.
+// plus a stroke term between consecutive keys that charges the same hand,
+// and sameFinger for one finger twice in a row, the same key included.
+// Lower is easier.
 type Layout struct {
 	name string
 	keys map[rune]keyPos
@@ -23,6 +24,12 @@ const (
 	kStroke  = 0.4268
 	wRow     = 1.3088
 	wFinger  = 2.5948
+
+	// sameFinger is what one finger twice in a row costs: more than the
+	// hardest key's strain (a pinky on the number row, about 4.35) and
+	// kStroke together, so after any key the same finger's keys cost more
+	// than every other key.
+	sameFinger = 5.0
 )
 
 var (
@@ -76,7 +83,6 @@ func (l *Layout) Cost(s string) float64 {
 	total := 0.0
 	var prev keyPos
 	havePrev := false
-	var prevRune rune
 	for _, r := range s {
 		if r >= 'A' && r <= 'Z' {
 			r += 'a' - 'A'
@@ -88,13 +94,13 @@ func (l *Layout) Cost(s string) float64 {
 			continue
 		}
 		total += 1 + k.strain
-		if havePrev && r != prevRune && k.hand == prev.hand {
+		switch {
+		case havePrev && k.hand == prev.hand && k.finger == prev.finger:
+			total += sameFinger
+		case havePrev && k.hand == prev.hand:
 			total += kStroke
-			if k.finger == prev.finger {
-				total += 2 * kStroke
-			}
 		}
-		prev, prevRune, havePrev = k, r, true
+		prev, havePrev = k, true
 	}
 	return total
 }
