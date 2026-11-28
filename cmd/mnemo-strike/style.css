@@ -72,7 +72,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
   gap: 10px; background: rgba(5, 6, 13, .72); text-align: center; }
 .over .big { font-size: 44px; font-weight: 800; letter-spacing: .08em; color: #fff; }
 .over b { color: #ffcf6a; font-weight: 600; }
-.modes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.modes { display: grid; grid-template-columns: auto; gap: 6px; margin: 8px 0; text-align: left; }
 .mode { padding: 4px 12px; border-radius: 6px; color: #8c97bd; }
 .mode.on { color: #e6ebff; background: #1b2a6b; }
 .paused .al, .paused .al .ship, .paused .beam, .paused .boom i { animation-play-state: paused; }
