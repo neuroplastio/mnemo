@@ -45,7 +45,8 @@ refusals, clashes, typing cost, kept entropy) against random ids and
 counters.
 `cmd/mnemo-strike` is a typing game on the handles, for a hotty terminal
 (its own module, on hotty-surf): aliens fall, each a resource of an index,
-and you shoot one by typing its name, or just enough of it.
+labelled with its name or its id, and you shoot one by typing the
+highlighted part: the shortest input that picks it out.
 `cmd/mnemo-words` builds the word list from published word norms:
 2,048 concrete, well-known, common English lemmas of 4 to 8 letters, each at
 least 2 edits from every other and none sounding alike.

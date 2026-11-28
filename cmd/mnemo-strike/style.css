@@ -16,16 +16,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .eye:first-child { left: 9px; } .eye:last-child { right: 9px; }
 @keyframes bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
 .clone .ship { background: linear-gradient(180deg, #ffe08d 0%, #e0a010 60%, #6b4a00 100%); }
-.rift .ship { background: linear-gradient(180deg, #e0a6ff 0%, #9c3cff 60%, #44107a 100%); }
+.k-t .ship { background: linear-gradient(180deg, #ffe08d 0%, #e0a010 60%, #6b4a00 100%); }
+.k-w .ship { background: linear-gradient(180deg, #a6d8ff 0%, #2f8cff 60%, #0d3a7a 100%); }
+.rift .ship { background: linear-gradient(180deg, #ffb0d0 0%, #ff3c8c 60%, #7a1040 100%); }
 
-.tag { padding: 2px 8px; border-radius: 6px; background: rgba(10, 14, 34, .85); border: 1px solid #2a3260;
-  color: #c9d2f5; white-space: nowrap; }
-.tag .hl { color: #fff; background: #3b55ff; border-radius: 3px; }
-.tag .px { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #2a2150; color: #ffcf6a; }
-.tag .px .hl { background: #b07a00; }
-.tag .m { color: #c79bff; }
+.tag { padding: 2px 8px; border-radius: 6px; background: rgba(10, 14, 34, .88); border: 1px solid #2a3260;
+  white-space: pre; font-size: 16px; }
+.tag .ty { color: #fff; background: #3b55ff; border-radius: 3px; }
+.tag .need { color: #ffd76a; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.tag .rest { color: #6f7aa0; }
 .tag.match { border-color: #5a6fff; }
-.tag.lock { border-color: #c8d2ff; color: #fff; background: #1b2a6b; }
+.tag.lock { border-color: #c8d2ff; background: #1b2a6b; }
+.tag.off { opacity: .35; }
 
 /* A hit: the alien stops where it was, flashes and breaks up. */
 .al.dead .ship { animation: pop .45s ease-out forwards; }
@@ -70,3 +72,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
   gap: 10px; background: rgba(5, 6, 13, .72); text-align: center; }
 .over .big { font-size: 44px; font-weight: 800; letter-spacing: .08em; color: #fff; }
 .over b { color: #ffcf6a; font-weight: 600; }
+.modes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.mode { padding: 4px 12px; border-radius: 6px; color: #8c97bd; }
+.mode.on { color: #e6ebff; background: #1b2a6b; }

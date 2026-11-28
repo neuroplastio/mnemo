@@ -19,18 +19,40 @@ const (
 	maxLive   = 18
 )
 
-// alien is one live resource of the index, falling. Its element is keyed
-// by its id, so a new alien is a new element and its fall starts on
-// insertion; the program never moves it.
+// The two ways to play.
+const (
+	// Names: each alien shows its name, with an id tag when the name is
+	// shared; type enough of it and press enter, as a command reads a
+	// handle.
+	Names = "names"
+	// IDs: each alien shows its id as plx spells it, kind letter first;
+	// type the kind and the start of the id no other alien of the kind
+	// shares, and it fires as soon as one is left, like a link hint.
+	IDs = "ids"
+)
+
+// kinds are plx's kinds of resource, a letter each in front of the id; each
+// has an index of its own. Names mode uses only the first.
+var kinds = []struct{ letter, noun string }{
+	{"p", "pane"},
+	{"t", "tab"},
+	{"w", "workspace"},
+}
+
+// alien is one live resource, falling. Its element is keyed by its id, so
+// a new alien is a new element and its fall starts on insertion; the
+// program never moves it.
 type alien struct {
+	kind  string
 	ref   mnemo.Ref
 	key   string // element id
-	clone bool   // renamed to another live alien's name
-	rift  bool   // handed out by the rift fleet's index, out of touch with ours
+	clone bool   // renamed to another live alien's name (names mode)
+	rift  bool   // handed out by the rift's index, out of touch with ours
 	x     float64
 	born  time.Time
 	dur   time.Duration
 	dead  bool
+	form  string // the shown form it died with
 	deadY float64
 	gone  time.Time // when a dead alien's element goes
 }
@@ -43,9 +65,9 @@ func (a *alien) y(now time.Time) float64 {
 // Game is one run of mnemo strike. Every method runs on the surface
 // driver's goroutine.
 type Game struct {
-	ix   *mnemo.Index // every live alien
-	rift *mnemo.Index // the rift fleet's: it never sees ours
-
+	Mode   string
+	ix     map[string]*mnemo.Index // per kind: every live alien of it
+	rift   *mnemo.Index            // the rift's: it never sees ours
 	aliens []*alien
 	binds  []surfui.KeyBinding
 
@@ -81,15 +103,18 @@ type beam struct {
 	gone time.Time
 }
 
-func newGame(seed uint64, now func() time.Time) *Game {
-	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), now: now, CannonX: 50}
+func newGame(seed uint64, mode string, now func() time.Time) *Game {
+	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), now: now, CannonX: 50, Mode: mode}
 	g.binds = g.bindings()
 	g.reset()
 	return g
 }
 
 func (g *Game) reset() {
-	g.ix = mnemo.NewIndex(mnemo.Config{Machine: "here"})
+	g.ix = map[string]*mnemo.Index{}
+	for _, k := range kinds {
+		g.ix[k.letter] = mnemo.NewIndex(mnemo.Config{Machine: "here"})
+	}
 	g.rift = mnemo.NewIndex(mnemo.Config{Machine: "rift"})
 	g.aliens = nil
 	g.Input, g.Status, g.StatusK = "", "", ""
@@ -103,15 +128,19 @@ func (g *Game) nextWave() {
 	g.toSpawn = 8 + 4*g.Wave
 	g.nextSpawn = g.now().Add(1500 * time.Millisecond)
 	if g.Wave > 1 {
-		g.say("wave "+strconv.Itoa(g.Wave)+waveNote(g.Wave), "wave")
+		g.say("wave "+strconv.Itoa(g.Wave)+g.waveNote(), "wave")
 	}
 }
 
-func waveNote(w int) string {
+func (g *Game) waveNote() string {
 	switch {
-	case w%4 == 0:
-		return ": the rift fleet joins, named out of touch with us"
-	case w%3 == 0:
+	case g.Wave%4 == 0 && g.Mode == IDs:
+		return ": panes from the rift join, with ids handed out out of touch with ours"
+	case g.Wave%4 == 0:
+		return ": the rift joins, named out of touch with us"
+	case g.Wave%3 == 0 && g.Mode == IDs:
+		return ": a swarm of panes, so their hints grow"
+	case g.Wave%3 == 0:
 		return ": twins share a name, so aim by their tag"
 	}
 	return ""
@@ -131,29 +160,34 @@ func (g *Game) live() int {
 	return n
 }
 
-// spawn hands an alien a new id and word, as a program hands a new
-// resource one, and drops it in at the top.
+// spawn hands an alien a new id, as plx hands a new resource one, and
+// drops it in at the top.
 func (g *Game) spawn(now time.Time) {
-	a := &alien{born: now}
+	kind := "p"
+	if g.Mode == IDs && !(g.Wave%3 == 0 && g.rng.IntN(3) > 0) {
+		kind = kinds[g.rng.IntN(len(kinds))].letter
+	}
+	a := &alien{born: now, kind: kind}
 	var e mnemo.Entry
 	var err error
 	if g.Wave%4 == 0 && g.rng.IntN(2) == 0 {
-		// The rift's index never saw ours, so its word may already be
-		// one of ours; then both show their id prefix.
+		// The rift's index never saw ours, so what it hands out may
+		// land beside ours: the same word, or an id with our start.
+		a.kind = "p"
 		if e, err = g.rift.New(now, g.rng); err == nil {
-			err = g.ix.Add(e)
+			err = g.ix["p"].Add(e)
 		}
 		a.rift = true
 	} else {
-		e, err = g.ix.New(now, g.rng)
+		e, err = g.ix[kind].New(now, g.rng)
 	}
 	if err != nil {
 		return
 	}
 	a.ref = mnemo.Ref{Machine: e.Machine, ID: e.ID}
-	a.key = "al-" + e.Machine + "-" + e.ID
-	if g.Wave%3 == 0 && g.rng.IntN(3) > 0 {
-		if twin, ok := g.twinName(); ok && g.ix.Rename(a.ref, twin) == nil {
+	a.key = "al-" + e.Machine + "-" + a.kind + e.ID
+	if g.Mode == Names && g.Wave%3 == 0 && g.rng.IntN(3) > 0 {
+		if twin, ok := g.twinName(); ok && g.ix["p"].Rename(a.ref, twin) == nil {
 			a.clone = true
 		}
 	}
@@ -161,7 +195,7 @@ func (g *Game) spawn(now time.Time) {
 	for range 16 { // keep labels from stacking near the top
 		clear := true
 		for _, o := range g.aliens {
-			if !o.dead && abs(o.x-a.x) < 13 && o.y(now) < 18 {
+			if !o.dead && abs(o.x-a.x) < 12 && o.y(now) < 18 {
 				clear = false
 				break
 			}
@@ -185,12 +219,13 @@ func abs(v float64) float64 {
 
 // twinName is the name of a live alien no other alien shares yet.
 func (g *Game) twinName() (string, bool) {
+	ix := g.ix["p"]
 	var names []string
 	for _, a := range g.aliens {
 		if a.dead || a.clone {
 			continue
 		}
-		if e, ok := g.ix.Get(a.ref); ok && len(g.ix.Resolve(e.Name)) == 1 {
+		if e, ok := ix.Get(a.ref); ok && len(ix.Resolve(e.Name)) == 1 {
 			names = append(names, e.Name)
 		}
 	}
@@ -200,74 +235,198 @@ func (g *Game) twinName() (string, bool) {
 	return names[g.rng.IntN(len(names))], true
 }
 
+// shown is the alien as the game shows it: in names mode its shortest
+// unambiguous form ("amber", "amber k"), in ids mode its id with the kind
+// letter in front ("pk3mzq").
+func (g *Game) shown(a *alien) string {
+	if a.dead {
+		return a.form
+	}
+	if g.Mode == IDs {
+		return a.kind + a.ref.ID
+	}
+	if s, ok := g.ix["p"].Show(a.ref); ok {
+		return mnemo.Format(s)
+	}
+	e, _ := g.ix["p"].Get(a.ref)
+	return e.Name
+}
+
+// need is the part of the shown form to type, d[start:end]: the
+// shortest input that picks out this alien alone. It is a start of the
+// form, or, for a shared name, the id tag after it, which mnemo keeps
+// from starting any name.
+func (g *Game) need(a *alien) (start, end int) {
+	d := g.shown(a)
+	end = len(d)
+	for n := 1; n <= len(d); n++ {
+		if d[n-1] == ' ' {
+			continue
+		}
+		if got := g.resolve(d[:n]); len(got) == 1 && got[0] == a {
+			end = n
+			break
+		}
+	}
+	if g.Mode == Names && !a.dead {
+		if sh, ok := g.ix["p"].Show(a.ref); ok && sh.Prefix != "" && sh.Machine == "" && len(sh.Prefix) < end {
+			if got := g.resolve(sh.Prefix); len(got) == 1 && got[0] == a {
+				return len(d) - len(sh.Prefix), len(d)
+			}
+		}
+	}
+	return 0, end
+}
+
+// resolve is the live aliens an input reaches: in names mode as mnemo
+// resolves a handle, in ids mode by kind letter and id start.
+func (g *Game) resolve(in string) []*alien {
+	var out []*alien
+	if g.Mode == IDs {
+		if len(in) < 2 {
+			return nil
+		}
+		for _, a := range g.aliens {
+			if !a.dead && a.kind == in[:1] && strings.HasPrefix(a.ref.ID, in[1:]) {
+				out = append(out, a)
+			}
+		}
+		return out
+	}
+	for _, e := range g.ix["p"].Resolve(in) {
+		for _, a := range g.aliens {
+			if !a.dead && a.ref == (mnemo.Ref{Machine: e.Machine, ID: e.ID}) {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
+}
+
+func isKind(s string) bool {
+	for _, k := range kinds {
+		if k.letter == s {
+			return true
+		}
+	}
+	return false
+}
+
 // key is a key the page's scope took.
 func (g *Game) key(k string) {
 	if !g.Started {
-		g.Started = true
-		g.nextSpawn = g.now().Add(800 * time.Millisecond)
-		if k == "enter" || k == "space" {
-			return
+		switch k {
+		case "1":
+			g.Mode = Names
+		case "2":
+			g.Mode = IDs
 		}
+		g.Started = true
+		g.reset()
+		g.nextSpawn = g.now().Add(800 * time.Millisecond)
+		return
 	}
 	if g.Over {
-		if k == "enter" {
-			g.reset()
-			g.Started = true
+		switch k {
+		case "1":
+			g.Mode = Names
+		case "2":
+			g.Mode = IDs
+		case "enter":
+		default:
+			return
 		}
+		g.reset()
 		return
 	}
 	switch {
-	case k == "enter":
-		g.fire()
+	case k == "enter" && g.Mode == Names:
+		g.fireInput()
 	case k == "backspace":
 		if g.Input != "" {
 			g.Input = g.Input[:len(g.Input)-1]
 		}
-	case k == "escape" || k == "mod+w" || k == "mod+u":
+	case k == "escape" || k == "enter" || k == "mod+w" || k == "mod+u":
 		g.Input = ""
 	case k == "space":
-		if g.Input != "" && !strings.HasSuffix(g.Input, " ") {
+		if g.Mode == Names && g.Input != "" && !strings.HasSuffix(g.Input, " ") {
 			g.Input += " "
 		}
+	case len(k) == 1 && g.Mode == IDs:
+		g.typedID(k)
 	case len(k) == 1 && len(g.Input) < 24:
 		g.Input += k
 	}
 }
 
-// fire shoots whatever the input resolves to, the way a command resolves
-// a handle: one match is hit, more than one is refused, none is a miss.
-func (g *Game) fire() {
+// typedID reads the input as plx would read a typed id: the kind letter,
+// then the start of an id. It fires once one alien is left, and misses
+// once none is.
+func (g *Game) typedID(c string) {
+	in := g.Input + c
+	if len(in) == 1 {
+		if !isKind(in) {
+			g.miss("“" + in + "” is no kind: p, t or w")
+			return
+		}
+		g.Input = in
+		return
+	}
+	got := g.resolve(in)
+	switch len(got) {
+	case 0:
+		g.miss("no " + nounOf(in[:1]) + " id starts " + in[1:])
+	case 1:
+		g.Input = ""
+		g.fire(got[0], len(in))
+	default:
+		g.Input = in
+	}
+}
+
+func nounOf(letter string) string {
+	for _, k := range kinds {
+		if k.letter == letter {
+			return k.noun
+		}
+	}
+	return letter
+}
+
+func (g *Game) miss(s string) {
+	g.Input = ""
+	g.Combo = 0
+	g.say(s, "miss")
+}
+
+// fireInput shoots whatever the typed handle resolves to, the way a
+// command resolves one: one match is hit, more than one is refused, none
+// is a miss.
+func (g *Game) fireInput() {
 	in := strings.TrimSpace(g.Input)
 	g.Input = ""
 	if in == "" {
 		return
 	}
-	got := g.ix.Resolve(in)
-	if len(got) == 0 {
-		g.Combo = 0
-		g.say("“"+in+"” is no alien", "miss")
-		return
-	}
-	if len(got) > 1 {
+	got := g.resolve(in)
+	switch len(got) {
+	case 0:
+		g.miss("“" + in + "” is no alien")
+	case 1:
+		g.fire(got[0], len(in))
+	default:
 		var forms []string
-		for _, e := range got {
-			if s, ok := g.ix.Show(mnemo.Ref{Machine: e.Machine, ID: e.ID}); ok {
-				forms = append(forms, mnemo.Format(s))
-			}
+		for _, a := range got {
+			forms = append(forms, g.shown(a))
 		}
 		g.Combo = 0
 		g.say("“"+in+"” could be "+strings.Join(forms, " or "), "refused")
-		return
 	}
-	ref := mnemo.Ref{Machine: got[0].Machine, ID: got[0].ID}
-	a := g.find(ref)
-	if a == nil {
-		return
-	}
+}
+
+func (g *Game) fire(a *alien, keys int) {
 	now := g.now()
-	shown, _ := g.ix.Show(ref)
-	form := mnemo.Format(shown)
-	keys := len(in)
+	form := g.shown(a)
 	saved := max(0, len(form)-keys)
 	g.Combo++
 	mult := min(g.Combo, 8)
@@ -299,22 +458,14 @@ func plural(n int, w string) string {
 	return strconv.Itoa(n) + " " + w + "s"
 }
 
-func (g *Game) find(ref mnemo.Ref) *alien {
-	for _, a := range g.aliens {
-		if !a.dead && a.ref == ref {
-			return a
-		}
-	}
-	return nil
-}
-
-// kill takes the alien out of the index, freeing its handle as a deleted
-// resource's: the generator won't hand its word out again soon.
+// kill takes the alien out of its index, freeing its handle as a closed
+// resource's: the generator won't hand it out again soon.
 func (g *Game) kill(a *alien, now time.Time) {
+	a.form = g.shown(a)
 	a.deadY = a.y(now)
 	a.dead = true
 	a.gone = now.Add(600 * time.Millisecond)
-	g.ix.Remove(a.ref, now)
+	g.ix[a.kind].Remove(a.ref, now)
 	if a.rift {
 		g.rift.Remove(a.ref, now)
 	}
@@ -364,20 +515,23 @@ func (g *Game) tick() {
 
 // landed: an alien reached the ground. It costs a life.
 func (g *Game) landed(a *alien, now time.Time) {
-	e, _ := g.ix.Get(a.ref)
+	form := g.shown(a)
 	g.kill(a, now)
+	if g.Mode == IDs && g.Input != "" && len(g.resolve(g.Input)) == 0 && len(g.Input) > 1 {
+		g.Input = ""
+	}
 	g.Lives--
 	g.Combo = 0
 	g.Flash, g.flashT = true, now.Add(250*time.Millisecond)
-	g.say(e.Name+" landed", "miss")
+	g.say(form+" landed", "miss")
 	if g.Lives <= 0 {
 		g.Over = true
 		g.Best = max(g.Best, g.Score)
 	}
 }
 
-// botStep types like a quick player: the lowest alien's shortest handle,
-// a key every 120 ms, then Enter.
+// botStep types like a quick player: what the lowest alien needs, a key
+// every botKey, then enter in names mode.
 func (g *Game) botStep(now time.Time) {
 	if now.Before(g.botT) {
 		return
@@ -393,7 +547,11 @@ func (g *Game) botStep(now time.Time) {
 		if low == nil {
 			return
 		}
-		g.botPlan = shortest(g.ix, low.ref) + "\n"
+		st, en := g.need(low)
+		g.botPlan = g.shown(low)[st:en]
+		if g.Mode == Names {
+			g.botPlan += "\n"
+		}
 		g.botT = now.Add(350 * time.Millisecond)
 		return
 	}
@@ -407,29 +565,4 @@ func (g *Game) botStep(now time.Time) {
 	default:
 		g.key(string(c))
 	}
-}
-
-// shortest is the shortest input that resolves to ref alone.
-func shortest(ix *mnemo.Index, ref mnemo.Ref) string {
-	e, ok := ix.Get(ref)
-	if !ok {
-		return ""
-	}
-	only := func(in string) bool {
-		r := ix.Resolve(in)
-		return len(r) == 1 && r[0].ID == e.ID && r[0].Machine == e.Machine
-	}
-	name := strings.ToLower(e.Name)
-	for n := 1; n <= len(name); n++ {
-		if only(name[:n]) {
-			return name[:n]
-		}
-	}
-	for n := 1; n <= len(e.ID); n++ {
-		if only(e.ID[:n]) {
-			return e.ID[:n]
-		}
-	}
-	s, _ := ix.Show(ref)
-	return mnemo.Format(s)
 }

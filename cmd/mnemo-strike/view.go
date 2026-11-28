@@ -8,44 +8,46 @@ import (
 	"neuroplast.io/hotty-surf/surfui"
 )
 
-// label is an alien's shown form, split where the input matches it.
+// label is an alien's shown form in parts: what comes before the part to
+// type, what of that part has been typed, what of it still needs typing,
+// and the rest.
 type label struct {
-	Machine    string // "rift:" when the full id is on two machines
-	HL, Rest   string // the name: the part typed, the rest
-	TagHL, Tag string // the id prefix: the part typed, the rest
-	Match      bool   // the input could still become this alien's handle
-	Lock       bool   // the input resolves to this alien alone
+	Pre, Typed, Need, Rest string
+	Lock                   bool // the input picks out this alien alone
+	Off                    bool // the input can no longer reach it
 }
 
 func (g *Game) label(a *alien) label {
-	e, _ := g.ix.Get(a.ref)
-	s, ok := g.ix.Show(a.ref)
-	if !ok { // dead: show what it was
-		return label{Rest: e.Name}
+	d := g.shown(a)
+	if a.dead {
+		return label{Rest: d}
 	}
-	l := label{Rest: s.Name, Tag: s.Prefix}
-	if s.Machine != "" {
-		l.Machine = s.Machine + ":"
-	}
-	in := strings.TrimLeft(g.Input, " ")
+	start, end := g.need(a)
+	in := g.Input
+	l := label{Pre: d[:start], Need: d[start:end], Rest: d[end:]}
 	if in == "" {
 		return l
 	}
-	name := strings.ToLower(s.Name)
-	word, px, spaced := strings.Cut(in, " ")
+	from := -1
 	switch {
-	case !spaced && strings.HasPrefix(name, in):
-		l.HL, l.Rest, l.Match = s.Name[:len(in)], s.Name[len(in):], true
-	case !spaced && strings.HasPrefix(e.ID, in):
-		l.TagHL, l.Tag, l.Match = in, e.ID[len(in):max(len(in), len(s.Prefix))], true
-	case spaced && word == name && strings.HasPrefix(e.ID, px):
-		l.HL, l.Rest, l.Match = s.Name, "", true
-		l.TagHL, l.Tag = px, e.ID[len(px):max(len(px), len(s.Prefix))]
+	case strings.HasPrefix(strings.ToLower(d), in):
+		from = 0
+	case start > 0 && strings.HasPrefix(d[start:], in):
+		from = start
 	}
-	if l.Match {
-		got := g.ix.Resolve(in)
-		l.Lock = len(got) == 1 && got[0].ID == a.ref.ID && got[0].Machine == a.ref.Machine
+	if from < 0 {
+		l.Off = true
+		return l
 	}
+	to := from + len(in)
+	l = label{Pre: d[:from], Typed: d[from:to]}
+	if from == start && to < end {
+		l.Need, l.Rest = d[to:end], d[end:]
+	} else {
+		l.Rest = d[to:]
+	}
+	got := g.resolve(strings.TrimSpace(in))
+	l.Lock = len(got) == 1 && got[0] == a
 	return l
 }
 
@@ -53,6 +55,9 @@ func alienClass(g *Game, a *alien) string {
 	c := "al"
 	if a.dead {
 		return c + " dead"
+	}
+	if g.Mode == IDs {
+		c += " k-" + a.kind
 	}
 	if a.clone {
 		c += " clone"
@@ -67,7 +72,9 @@ func labelClass(l label) string {
 	switch {
 	case l.Lock:
 		return "tag lock"
-	case l.Match:
+	case l.Off:
+		return "tag off"
+	case l.Typed != "":
 		return "tag match"
 	}
 	return "tag"
@@ -105,7 +112,7 @@ func (g *Game) hearts() []bool {
 // were shown with: what mnemo's short handles saved.
 func (g *Game) efficiency() string {
 	if g.Kills == 0 {
-		return "type a name, or just enough of it, then enter"
+		return "type the highlighted part of a label"
 	}
 	return strconv.FormatFloat(float64(g.Typed)/float64(g.Kills), 'f', 1, 64) + " keys a kill, for " +
 		strconv.FormatFloat(float64(g.Shown)/float64(g.Kills), 'f', 1, 64) + " shown"

@@ -46,10 +46,12 @@ templ Page(g *Game) {
 			if !g.Started {
 				<div id="intro" class="over">
 					<div class="big">mnemo strike</div>
-					<div>every alien is a resource with a name you can remember</div>
-					<div>type its name, or just enough of it, then <b>enter</b></div>
-					<div class="dim">twins share a name: aim with the tag after it, <b>amber k</b></div>
-					<div class="dim">any key to start · ctrl+q to quit</div>
+					<div>every alien is a resource; type the <b>highlighted</b> part of its handle to shoot it</div>
+					<div class="modes">
+						<div class={ "mode", templ.KV("on", g.Mode == Names) }><b>1</b> names · type the start of <b>amb</b>er, then enter</div>
+						<div class={ "mode", templ.KV("on", g.Mode == IDs) }><b>2</b> plx ids · type <b>pk</b>3mzq, it fires by itself</div>
+					</div>
+					<div class="dim">1 or 2 to start · ctrl+q to quit</div>
 				</div>
 			}
 			if g.Over {
@@ -57,7 +59,7 @@ templ Page(g *Game) {
 					<div class="big">they landed</div>
 					<div>score { strconv.Itoa(g.Score) } · best { strconv.Itoa(g.Best) } · { strconv.Itoa(g.Kills) } shot</div>
 					<div class="dim">{ g.efficiency() }</div>
-					<div class="dim">enter to play again · ctrl+q to quit</div>
+					<div class="dim">enter to play again · 1 names · 2 plx ids · ctrl+q to quit</div>
 				</div>
 			}
 		</div>
@@ -65,13 +67,5 @@ templ Page(g *Game) {
 }
 
 templ tag(l label) {
-	<div class={ labelClass(l) }>
-		if l.Machine != "" {
-			<span class="m">{ l.Machine }</span>
-		}
-		<span class="hl">{ l.HL }</span>{ l.Rest }
-		if l.Tag != "" || l.TagHL != "" {
-			<span class="px"><span class="hl">{ l.TagHL }</span>{ l.Tag }</span>
-		}
-	</div>
+	<div class={ labelClass(l) }><span class="rest">{ l.Pre }</span><span class="ty">{ l.Typed }</span><span class="need">{ l.Need }</span><span class="rest">{ l.Rest }</span></div>
 }

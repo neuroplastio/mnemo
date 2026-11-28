@@ -1,10 +1,14 @@
 // Command mnemo-strike is a typing game on mnemo's handles, for a hotty
-// terminal. Aliens fall; each is a resource of a mnemo index, shown in its
-// shortest unambiguous form. Type its name, or just enough of it, and
-// press enter: the input resolves the way a command's would, so a handle
-// two aliens share is refused, and twins need the id tag after their name.
+// terminal. Aliens fall; each is a resource of a mnemo index, and its label
+// highlights the part you have to type to pick it out.
 //
-//	go run . [-bot] [-seed n]
+//   - names: the alien's name, or its shortest unambiguous form ("amber k");
+//     type enough of it and press enter, as a command reads a handle.
+//
+//   - ids: the id as plx spells it ("pk3mzq"); type the kind letter and the
+//     start no other alien of the kind shares, and it fires by itself.
+//
+//     go run . [-mode names|ids] [-bot] [-seed n]
 package main
 
 import (
@@ -27,9 +31,10 @@ func main() {
 	react := flag.Duration("react", 3*time.Second, "how long an alien falls before the bot sees it")
 	keyGap := flag.Duration("keygap", 180*time.Millisecond, "the bot's time between keys")
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "random seed")
+	mode := flag.String("mode", Names, "names or ids")
 	flag.Parse()
 
-	g := newGame(*seed, time.Now)
+	g := newGame(*seed, *mode, time.Now)
 	if *bot {
 		g.bot, g.Started, g.botReact, g.botKey = true, true, *react, *keyGap
 	}
