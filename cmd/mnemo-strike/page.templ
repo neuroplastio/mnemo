@@ -1,0 +1,77 @@
+package main
+
+import (
+	"strconv"
+
+	"neuroplast.io/hotty-surf/surfui"
+)
+
+templ Page(g *Game) {
+	@surfui.KeyScope(g.binds) {
+		<div id="root" class={ "root", templ.KV("flash", g.Flash) }>
+			<div id="ground" class="ground"></div>
+			for _, a := range g.aliens {
+				<div id={ a.key } class={ alienClass(g, a) } { alienStyle(a)... }>
+					<div class="ship"><i class="eye"></i><i class="eye"></i></div>
+					@tag(g.label(a))
+					if a.dead {
+						<div class="boom"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+					}
+				</div>
+			}
+			if g.beam != nil {
+				<div id={ g.beam.key } class="beam" { beamStyle(g.beam)... }></div>
+			}
+			<div id="cannon" class="cannon" { cannonStyle(g)... }></div>
+			<div id="top" class="top">
+				<span class="score">{ strconv.Itoa(g.Score) }</span>
+				<span class="lives">
+					for i, on := range g.hearts() {
+						<i id={ "life" + strconv.Itoa(i) } class={ templ.KV("lost", !on) }></i>
+					}
+				</span>
+				<span class="dim">wave { strconv.Itoa(g.Wave) }</span>
+				if g.Combo > 1 {
+					<span class="combo">combo ×{ strconv.Itoa(min(g.Combo, 8)) }</span>
+				}
+				<span class="best dim">best { strconv.Itoa(g.Best) }</span>
+			</div>
+			<div id="bar" class="bar">
+				<span class="prompt">›</span>
+				<span class="in">{ g.Input }</span>
+				<span class="caret"></span>
+				<span class={ "status", g.StatusK }>{ g.Status }</span>
+			</div>
+			<div id="stats" class="stats">{ g.efficiency() }</div>
+			if !g.Started {
+				<div id="intro" class="over">
+					<div class="big">mnemo strike</div>
+					<div>every alien is a resource with a name you can remember</div>
+					<div>type its name, or just enough of it, then <b>enter</b></div>
+					<div class="dim">twins share a name: aim with the tag after it, <b>amber k</b></div>
+					<div class="dim">any key to start · ctrl+q to quit</div>
+				</div>
+			}
+			if g.Over {
+				<div id="over" class="over">
+					<div class="big">they landed</div>
+					<div>score { strconv.Itoa(g.Score) } · best { strconv.Itoa(g.Best) } · { strconv.Itoa(g.Kills) } shot</div>
+					<div class="dim">{ g.efficiency() }</div>
+					<div class="dim">enter to play again · ctrl+q to quit</div>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ tag(l label) {
+	<div class={ labelClass(l) }>
+		if l.Machine != "" {
+			<span class="m">{ l.Machine }</span>
+		}
+		<span class="hl">{ l.HL }</span>{ l.Rest }
+		if l.Tag != "" || l.TagHL != "" {
+			<span class="px"><span class="hl">{ l.TagHL }</span>{ l.Tag }</span>
+		}
+	</div>
+}

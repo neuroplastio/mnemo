@@ -1,0 +1,72 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; color: #e6ebff;
+  font: 15px/1.35 "JetBrains Mono", ui-monospace, monospace; }
+.root { position: absolute; inset: 0; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 115%, #1b1440 0%, #070818 55%, #05060d 100%); }
+.root.flash { background: radial-gradient(ellipse at 50% 115%, #5a1030 0%, #1a0612 60%, #05060d 100%); }
+.ground { position: absolute; left: 0; right: 0; top: 86%; height: 2px;
+  background: linear-gradient(90deg, transparent, #4b5cff 20%, #8a5cff 80%, transparent); opacity: .6; }
+
+/* An alien: the host runs its fall, from the top to the ground. */
+.al { position: absolute; top: -6%; transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 6px; animation: fall linear forwards; }
+@keyframes fall { from { top: -6%; } to { top: 80%; } }
+.ship { position: relative; width: 38px; height: 24px; border-radius: 19px 19px 8px 8px;
+  background: linear-gradient(180deg, #8dffb0 0%, #19b864 60%, #0b5c33 100%); animation: bob 1.6s ease-in-out infinite alternate; }
+.eye { position: absolute; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: #061; }
+.eye:first-child { left: 9px; } .eye:last-child { right: 9px; }
+@keyframes bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+.clone .ship { background: linear-gradient(180deg, #ffe08d 0%, #e0a010 60%, #6b4a00 100%); }
+.rift .ship { background: linear-gradient(180deg, #e0a6ff 0%, #9c3cff 60%, #44107a 100%); }
+
+.tag { padding: 2px 8px; border-radius: 6px; background: rgba(10, 14, 34, .85); border: 1px solid #2a3260;
+  color: #c9d2f5; white-space: nowrap; }
+.tag .hl { color: #fff; background: #3b55ff; border-radius: 3px; }
+.tag .px { margin-left: 6px; padding: 0 5px; border-radius: 4px; background: #2a2150; color: #ffcf6a; }
+.tag .px .hl { background: #b07a00; }
+.tag .m { color: #c79bff; }
+.tag.match { border-color: #5a6fff; }
+.tag.lock { border-color: #c8d2ff; color: #fff; background: #1b2a6b; }
+
+/* A hit: the alien stops where it was, flashes and breaks up. */
+.al.dead .ship { animation: pop .45s ease-out forwards; }
+.al.dead .tag { animation: fade .45s ease-out forwards; }
+@keyframes pop { 0% { transform: scale(1.3); background: #fff; } 100% { transform: scale(.2); opacity: 0; } }
+@keyframes fade { to { opacity: 0; transform: translateY(-10px); } }
+.boom { position: absolute; left: 50%; top: 12px; width: 0; height: 0; }
+.boom i { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #b6ffcf;
+  animation: shard .5s ease-out forwards; }
+.boom i:nth-child(1) { --dx: 46px;  --dy: 0px; }   .boom i:nth-child(2) { --dx: 33px;  --dy: 33px; }
+.boom i:nth-child(3) { --dx: 0px;   --dy: 46px; }  .boom i:nth-child(4) { --dx: -33px; --dy: 33px; }
+.boom i:nth-child(5) { --dx: -46px; --dy: 0px; }   .boom i:nth-child(6) { --dx: -33px; --dy: -33px; }
+.boom i:nth-child(7) { --dx: 0px;   --dy: -46px; } .boom i:nth-child(8) { --dx: 33px;  --dy: -33px; }
+@keyframes shard { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+
+.beam { position: absolute; bottom: 9%; width: 4px; margin-left: -2px; border-radius: 2px;
+  background: linear-gradient(180deg, #fff 0%, #7fd0ff 40%, #3b55ff 100%); animation: zap .3s ease-out forwards; }
+@keyframes zap { from { opacity: 1; } to { opacity: 0; } }
+.cannon { position: absolute; bottom: 7%; width: 0; height: 0; margin-left: -14px;
+  border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 24px solid #7f95ff; }
+
+.top { position: absolute; left: 18px; right: 18px; top: 12px; display: flex; gap: 22px; align-items: center; }
+.score { font-size: 26px; font-weight: 700; color: #fff; min-width: 90px; }
+.lives { display: flex; gap: 7px; }
+.lives i { display: block; width: 12px; height: 12px; border-radius: 50%; background: #5bffa0; box-shadow: 0 0 8px #3f8; }
+.lives i.lost { opacity: .15; box-shadow: none; }
+.combo { color: #ffcf6a; font-weight: 700; }
+.best { margin-left: auto; }
+.dim { color: #8c97bd; }
+
+.bar { position: absolute; left: 18px; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 8px; font-size: 20px; }
+.prompt { color: #7f95ff; }
+.in { color: #fff; font-weight: 600; white-space: pre; }
+.caret { width: 10px; height: 22px; background: #7f95ff; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.status { margin-left: 24px; font-size: 15px; }
+.status.hit { color: #5bffa0; } .status.miss { color: #ff6a88; } .status.refused { color: #ffcf6a; }
+.status.wave { color: #c79bff; }
+.stats { position: absolute; right: 18px; bottom: 18px; color: #6f7aa0; font-size: 13px; }
+
+.over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; background: rgba(5, 6, 13, .72); text-align: center; }
+.over .big { font-size: 44px; font-weight: 800; letter-spacing: .08em; color: #fff; }
+.over b { color: #ffcf6a; font-weight: 600; }
