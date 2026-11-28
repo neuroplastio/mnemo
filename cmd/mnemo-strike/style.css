@@ -75,3 +75,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .modes { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .mode { padding: 4px 12px; border-radius: 6px; color: #8c97bd; }
 .mode.on { color: #e6ebff; background: #1b2a6b; }
+.paused .al, .paused .al .ship, .paused .beam, .paused .boom i { animation-play-state: paused; }

@@ -8,7 +8,7 @@ import (
 
 templ Page(g *Game) {
 	@surfui.KeyScope(g.binds) {
-		<div id="root" class={ "root", templ.KV("flash", g.Flash) }>
+		<div id="root" class={ "root", templ.KV("flash", g.Flash), templ.KV("paused", g.Paused) }>
 			<div id="ground" class="ground"></div>
 			for _, a := range g.aliens {
 				<div id={ a.key } class={ alienClass(g, a) } { alienStyle(a)... }>
@@ -51,7 +51,13 @@ templ Page(g *Game) {
 						<div class={ "mode", templ.KV("on", g.Mode == Names) }><b>1</b> names · type the start of <b>amb</b>er, then enter</div>
 						<div class={ "mode", templ.KV("on", g.Mode == IDs) }><b>2</b> plx ids · type <b>pk</b>3mzq, it fires by itself</div>
 					</div>
-					<div class="dim">1 or 2 to start · ctrl+q to quit</div>
+					<div class="dim">1 or 2 to start · esc pauses · ctrl+q to quit</div>
+				</div>
+			}
+			if g.Paused {
+				<div id="paused" class="over">
+					<div class="big">paused</div>
+					<div class="dim">esc or enter to go on · m sound { soundState(g) } · ctrl+q to quit</div>
 				</div>
 			}
 			if g.Over {

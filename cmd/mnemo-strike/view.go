@@ -138,3 +138,13 @@ func (g *Game) bindings() []surfui.KeyBinding {
 	}
 	return bs
 }
+
+func soundState(g *Game) string {
+	switch {
+	case g.sfx == nil:
+		return "(no player found)"
+	case g.Muted:
+		return "off"
+	}
+	return "on"
+}

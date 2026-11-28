@@ -8,7 +8,10 @@
 //   - ids: the id as plx spells it ("pk3mzq"); type the kind letter and the
 //     start no other alien of the kind shares, and it fires by itself.
 //
-//     go run . [-mode names|ids] [-bot] [-seed n]
+// Esc pauses. Sound plays on the machine the game runs on, through the
+// first of pw-cat, paplay, aplay or sox's play it finds.
+//
+//	go run . [-mode names|ids] [-mute] [-bot] [-seed n]
 package main
 
 import (
@@ -32,9 +35,13 @@ func main() {
 	keyGap := flag.Duration("keygap", 180*time.Millisecond, "the bot's time between keys")
 	seed := flag.Uint64("seed", uint64(time.Now().UnixNano()), "random seed")
 	mode := flag.String("mode", Names, "names or ids")
+	mute := flag.Bool("mute", false, "start with the sound off (m while paused turns it on)")
 	flag.Parse()
 
 	g := newGame(*seed, *mode, time.Now)
+	sfx, stopSound := newSound(*mute)
+	defer stopSound()
+	g.sfx, g.Muted = sfx, sfx.isMuted()
 	if *bot {
 		g.bot, g.Started, g.botReact, g.botKey = true, true, *react, *keyGap
 	}

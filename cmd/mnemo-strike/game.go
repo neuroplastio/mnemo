@@ -84,11 +84,16 @@ type Game struct {
 	Kills, Typed, Shown             int
 	toSpawn                         int
 	nextSpawn                       time.Time
-	Over, Started                   bool
+	Over, Started, Paused           bool
 	Flash                           bool
 	flashT                          time.Time
 	rng                             *rand.Rand
-	now                             func() time.Time
+	now                             func() time.Time // the game's clock: stops while paused
+	wall                            func() time.Time
+	pausedAt                        time.Time
+	pausedFor                       time.Duration
+	sfx                             *sound
+	Muted                           bool
 
 	bot      bool
 	botReact time.Duration // how long an alien falls before the bot sees it
@@ -104,10 +109,35 @@ type beam struct {
 }
 
 func newGame(seed uint64, mode string, now func() time.Time) *Game {
-	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), now: now, CannonX: 50, Mode: mode}
+	g := &Game{rng: rand.New(rand.NewPCG(seed, 7)), wall: now, CannonX: 50, Mode: mode}
+	g.now = g.clock
 	g.binds = g.bindings()
 	g.reset()
 	return g
+}
+
+// clock is wall time less the time spent paused; it stands still while
+// paused, as the host's animations do.
+func (g *Game) clock() time.Time {
+	if g.Paused {
+		return g.pausedAt.Add(-g.pausedFor)
+	}
+	return g.wall().Add(-g.pausedFor)
+}
+
+func (g *Game) pause(on bool) {
+	if on == g.Paused {
+		return
+	}
+	if on {
+		g.pausedAt = g.wall()
+		g.Paused = true
+		g.sfx.play("pause")
+		return
+	}
+	g.pausedFor += g.wall().Sub(g.pausedAt)
+	g.Paused = false
+	g.sfx.play("resume")
 }
 
 func (g *Game) reset() {
@@ -137,6 +167,7 @@ func (g *Game) nextWave() {
 	g.toSpawn = 8 + 4*g.Wave
 	g.nextSpawn = g.now().Add(1500 * time.Millisecond)
 	if g.Wave > 1 {
+		g.sfx.play("wave")
 		g.say("wave "+strconv.Itoa(g.Wave)+g.waveNote(), "wave")
 	}
 }
@@ -333,6 +364,7 @@ func (g *Game) key(k string) {
 		g.Started = true
 		g.reset()
 		g.nextSpawn = g.now().Add(800 * time.Millisecond)
+		g.sfx.play("start")
 		return
 	}
 	if g.Over {
@@ -346,6 +378,21 @@ func (g *Game) key(k string) {
 			return
 		}
 		g.reset()
+		g.sfx.play("start")
+		return
+	}
+	if g.Paused {
+		switch k {
+		case "escape", "enter", "space":
+			g.pause(false)
+		case "m":
+			g.Muted = g.sfx.toggle()
+			g.sfx.play("mute")
+		}
+		return
+	}
+	if k == "escape" {
+		g.pause(true)
 		return
 	}
 	switch {
@@ -355,7 +402,7 @@ func (g *Game) key(k string) {
 		if g.Input != "" {
 			g.Input = g.Input[:len(g.Input)-1]
 		}
-	case k == "escape" || k == "enter" || k == "mod+w" || k == "mod+u":
+	case k == "enter" || k == "mod+w" || k == "mod+u":
 		g.Input = ""
 	case k == "space":
 		if g.Mode == Names && g.Input != "" && !strings.HasSuffix(g.Input, " ") {
@@ -365,6 +412,7 @@ func (g *Game) key(k string) {
 		g.typedID(k)
 	case len(k) == 1 && len(g.Input) < 24:
 		g.Input += k
+		g.sfx.play("keyclick")
 	}
 }
 
@@ -379,6 +427,7 @@ func (g *Game) typedID(c string) {
 			return
 		}
 		g.Input = in
+		g.sfx.play("keyclick")
 		return
 	}
 	got := g.resolve(in)
@@ -390,6 +439,7 @@ func (g *Game) typedID(c string) {
 		g.fire(got[0], len(in))
 	default:
 		g.Input = in
+		g.sfx.play("keyclick")
 	}
 }
 
@@ -403,6 +453,7 @@ func nounOf(letter string) string {
 }
 
 func (g *Game) miss(s string) {
+	g.sfx.play("miss")
 	g.Input = ""
 	g.Combo = 0
 	g.say(s, "miss")
@@ -429,6 +480,7 @@ func (g *Game) fireInput() {
 			forms = append(forms, g.shown(a))
 		}
 		g.Combo = 0
+		g.sfx.play("refused")
 		g.say("“"+in+"” could be "+strings.Join(forms, " or "), "refused")
 	}
 }
@@ -454,6 +506,8 @@ func (g *Game) fire(a *alien, keys int) {
 		note += " ×" + strconv.Itoa(mult)
 	}
 	g.say(note, "hit")
+	g.sfx.play("shoot")
+	g.sfx.play("boom")
 	g.kill(a, now)
 	g.CannonX = a.x
 	g.beams++
@@ -499,7 +553,7 @@ func (g *Game) tick() {
 		}
 	}
 	g.aliens = keep
-	if !g.Started || g.Over {
+	if !g.Started || g.Over || g.Paused {
 		return
 	}
 	if g.bot {
@@ -533,7 +587,9 @@ func (g *Game) landed(a *alien, now time.Time) {
 	g.Combo = 0
 	g.Flash, g.flashT = true, now.Add(250*time.Millisecond)
 	g.say(form+" landed", "miss")
+	g.sfx.play("landed")
 	if g.Lives <= 0 {
+		g.sfx.play("over")
 		g.Over = true
 		g.Best = max(g.Best, g.Score)
 	}
