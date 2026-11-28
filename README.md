@@ -2,21 +2,23 @@
 
 Short ids and names people can remember.
 
-mnemo hands out ids like `pjk3mz` (a kind, then 5 Crockford base32
-characters with a digit) together with a word like `amber`. It shows each
-resource in the fewest characters that still pick it out: `amber` when the
-word is unique, `amber pj` when it is shared, `fw:amber` when two machines
-handed out the same id. Every shown form, and any unique prefix of a name or
-an id, reads back.
+mnemo hands out ids like `jk3mz` (5 Crockford base32 characters with a
+digit) together with a word like `amber`. It shows each one in the fewest
+characters that still pick it out: `amber` when the word is unique,
+`amber jk` when it is shared, `fw:amber` when two machines handed out the
+same id. Every shown form, and any unique prefix of a name or an id, reads
+back.
 
 ```go
 ix := mnemo.NewIndex(mnemo.Config{Machine: "fw"})
-e, _ := ix.New("p", now, rng)                 // {fw pjk3mz amber}
+e, _ := ix.New(now, rng)                      // {fw jk3mz amber}
 s, _ := ix.Show(mnemo.Ref{ID: e.ID})          // mnemo.Format(s) == "amber"
-ix.Resolve("amb", "p")                        // [{fw pjk3mz amber}]
+ix.Resolve("amb")                             // [{fw jk3mz amber}]
 ix.Remove(mnemo.Ref{ID: e.ID}, now)
 ```
 
+- **An index is one namespace.** A program with several kinds of resource
+  keeps an index per kind, and adds and strips any kind marker itself.
 - **Ids are assigned whole and never grow.** They're recycled once nothing
   holds them.
 - **Names are words, assigned whole.** The default word comes from the id's
@@ -27,10 +29,12 @@ ix.Remove(mnemo.Ref{ID: e.ID}, now)
   prefers:
   1. nothing freed recently;
   2. an unused word;
-  3. the oldest freed;
-  4. no shown form made longer;
-  5. a short prefix;
-  6. cheap keys on QWERTY, Colemak or Dvorak.
+  3. a word no live word could be taken for (same first three letters, or
+     within 2 edits);
+  4. the oldest freed;
+  5. no shown form made longer;
+  6. a short prefix;
+  7. a prefix with cheap keys on QWERTY, Colemak or Dvorak.
 
   Ties are picked at random, so machines out of touch still draw apart.
 - **No files, no clock, no store.** The program passes time and randomness
@@ -39,6 +43,11 @@ ix.Remove(mnemo.Ref{ID: e.ID}, now)
 `cmd/mnemo-sim` measures it (shown length, stability, stale handles,
 refusals, clashes, typing cost, kept entropy) against random ids and
 counters.
-`cmd/mnemo-words` builds the word list.
+`cmd/mnemo-strike` is a typing game on the handles, for a hotty terminal
+(its own module, on hotty-surf): aliens fall, each a resource of an index,
+and you shoot one by typing its name, or just enough of it.
+`cmd/mnemo-words` builds the word list from published word norms:
+2,048 concrete, well-known, common English lemmas of 4 to 8 letters, each at
+least 2 edits from every other and none sounding alike.
 
-Apache-2.0; the word list is from the EFF (see NOTICE).
+Apache-2.0; the sources of the word list are credited in NOTICE.

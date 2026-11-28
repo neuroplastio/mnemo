@@ -1,49 +1,100 @@
-// mnemo-words builds a word list from a source list.
+// mnemo-words builds a word list from published word norms.
 //
-//	mnemo-words -source eff_large_wordlist.txt -size 1024 > words/v1.txt
+//	mnemo-words -conc conc.xlsx -known prevalence.xlsx -vars variables.xlsx \
+//	    -cmudict cmudict.dict > words/v1.txt
 //
-// The source is one word per line; a leading column of dice digits, as in
-// the EFF lists, is skipped. A word is kept if it is 3 to -max letters of a–z,
-// not blocked and not reserved. Then one word per 3-letter prefix is kept,
-// the cheapest to type, and words are taken cheapest first while each is
-// at least 2 edits from every word already taken, until the list has size
-// words. The list is written in alphabetical order.
+// The sources:
+//   - -conc: Brysbaert, Warriner & Kuperman 2014, concreteness ratings
+//     (Word, Bigram, Conc.M, SUBTLEX);
+//   - -known: Brysbaert et al. 2019, word prevalence (Word, Pknown);
+//   - -vars: the same paper's word variables (Word, Lemma);
+//   - -cmudict: the CMU Pronouncing Dictionary.
+//
+// A word is a candidate if it is -min to -max letters of a–z, a single
+// word with a pronunciation, not blocked or reserved, its own lemma, at
+// least -concmin concrete, known to
+// at least -pknown of people, and between -zipfmin and -zipfmax in
+// frequency. Plurals and past forms of any rated word are dropped, and -ing
+// forms of another candidate. Candidates are taken most memorable first (Zipf plus
+// concreteness above 3) while each is at least 2 edits (Damerau, OSA) from
+// every word already taken and sounds like none of them, until the list has
+// -size words. The list is written in alphabetical order.
 package main
 
 import (
 	"bufio"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"neuroplast.io/mnemo"
 )
 
+type opts struct {
+	conc, known, vars, cmudict, block, reserved, why string
+	size, minLen, maxLen                             int
+	concMin, pknown, zipfMin, zipfMax                float64
+}
+
 func main() {
-	source := flag.String("source", "", "source word list")
-	block := flag.String("block", "words/blocklist.txt", "blocked words; a line starting with ~ blocks every word containing it")
-	reserved := flag.String("reserved", "words/reserved.txt", "reserved words")
-	size := flag.Int("size", 1024, "words in the list, a power of two")
-	maxLen := flag.Int("max", 8, "longest word")
+	var o opts
+	flag.StringVar(&o.conc, "conc", "", "concreteness ratings, xlsx")
+	flag.StringVar(&o.known, "known", "", "word prevalence, xlsx")
+	flag.StringVar(&o.vars, "vars", "", "word variables with lemmas, xlsx")
+	flag.StringVar(&o.cmudict, "cmudict", "", "CMU Pronouncing Dictionary")
+	flag.StringVar(&o.block, "block", "words/blocklist.txt,words/ldnoobw-en.txt", "blocked words, comma-separated files; a line starting with ~ blocks every word containing it")
+	flag.StringVar(&o.reserved, "reserved", "words/reserved.txt", "reserved words")
+	flag.StringVar(&o.why, "why", "", "write each passing-threshold word left out, and why, to this file")
+	flag.IntVar(&o.size, "size", 2048, "words in the list, a power of two")
+	flag.IntVar(&o.minLen, "min", 4, "shortest word")
+	flag.IntVar(&o.maxLen, "max", 8, "longest word")
+	flag.Float64Var(&o.concMin, "concmin", 3.5, "least concreteness, 1 to 5")
+	flag.Float64Var(&o.pknown, "pknown", 0.95, "least share of people who know the word")
+	flag.Float64Var(&o.zipfMin, "zipfmin", 3.0, "least SUBTLEX Zipf frequency")
+	flag.Float64Var(&o.zipfMax, "zipfmax", 6.0, "most SUBTLEX Zipf frequency")
 	flag.Parse()
-	if err := run(*source, *block, *reserved, *size, *maxLen); err != nil {
+	if err := run(o); err != nil {
 		fmt.Fprintln(os.Stderr, "mnemo-words:", err)
 		os.Exit(1)
 	}
 }
 
-func run(source, blockPath, reservedPath string, size, maxLen int) error {
-	src, err := readWords(source)
+type cand struct {
+	word  string
+	score float64
+	prons []string
+}
+
+func run(o opts) error {
+	conc, err := readSheet(o.conc)
 	if err != nil {
 		return err
 	}
-	block, err := readWords(blockPath)
+	known, err := readSheet(o.known)
 	if err != nil {
 		return err
 	}
-	reserved, err := readWords(reservedPath)
+	vars, err := readSheet(o.vars)
+	if err != nil {
+		return err
+	}
+	prons, err := readCMU(o.cmudict)
+	if err != nil {
+		return err
+	}
+	var block []string
+	for _, path := range strings.Split(o.block, ",") {
+		b, err := readWords(path)
+		if err != nil {
+			return err
+		}
+		block = append(block, b...)
+	}
+	reserved, err := readWords(o.reserved)
 	if err != nil {
 		return err
 	}
@@ -59,43 +110,98 @@ func run(source, blockPath, reservedPath string, size, maxLen int) error {
 	for _, r := range reserved {
 		exact[r] = true
 	}
-	best := map[string]string{}
-	for _, w := range src {
-		if len(w) < 3 || len(w) > maxLen || strings.Trim(w, "abcdefghijklmnopqrstuvwxyz") != "" || exact[w] || hasRoot(w, roots) {
+	pknown := map[string]float64{}
+	for _, r := range known {
+		if p, err := strconv.ParseFloat(r["Pknown"], 64); err == nil {
+			pknown[r["Word"]] = p
+		}
+	}
+	lemma := map[string]string{}
+	for _, r := range vars {
+		lemma[r["Word"]] = r["Lemma"]
+	}
+
+	known1 := map[string]bool{}
+	for _, r := range conc {
+		known1[r["Word"]] = true
+	}
+	var why []string
+	drop := func(w, reason string) { why = append(why, w+"\t"+reason) }
+	byWord := map[string]*cand{}
+	for _, r := range conc {
+		w := r["Word"]
+		if r["Bigram"] != "0" || len(w) < o.minLen || len(w) > o.maxLen ||
+			strings.Trim(w, "abcdefghijklmnopqrstuvwxyz") != "" {
 			continue
 		}
-		p := w[:3]
-		if b, ok := best[p]; !ok || cost(w) < cost(b) || cost(w) == cost(b) && w < b {
-			best[p] = w
+		cm, err1 := strconv.ParseFloat(r["Conc.M"], 64)
+		sub, err2 := strconv.ParseFloat(r["SUBTLEX"], 64)
+		if err1 != nil || err2 != nil || cm < o.concMin || pknown[w] < o.pknown {
+			continue
+		}
+		zipf := math.Log10((sub+1)/51) + 3
+		if zipf < o.zipfMin || zipf > o.zipfMax {
+			continue
+		}
+		switch {
+		case exact[w]:
+			drop(w, "blocked or reserved")
+		case hasRoot(w, roots):
+			drop(w, "contains a blocked root")
+		case len(prons[w]) == 0:
+			drop(w, "no pronunciation")
+		case lemma[w] != "" && lemma[w] != w:
+			drop(w, "not its own lemma: "+lemma[w])
+		case inflected(w, known1):
+			drop(w, "plural or past form")
+		default:
+			byWord[w] = &cand{word: w, score: zipf + cm - 3, prons: prons[w]}
 		}
 	}
-	pool := make([]string, 0, len(best))
-	for _, w := range best {
-		pool = append(pool, w)
+	var pool []*cand
+	for w, c := range byWord {
+		if gerund(w, byWord) {
+			drop(w, "-ing form of another candidate")
+			continue
+		}
+		pool = append(pool, c)
 	}
 	sort.Slice(pool, func(i, j int) bool {
-		ci, cj := cost(pool[i]), cost(pool[j])
-		return ci < cj || ci == cj && pool[i] < pool[j]
+		if pool[i].score != pool[j].score {
+			return pool[i].score > pool[j].score
+		}
+		return pool[i].word < pool[j].word
 	})
+
 	var list []string
-	for _, w := range pool {
-		if len(list) == size {
+	sounds := map[string]bool{}
+	for _, c := range pool {
+		if len(list) == o.size {
 			break
 		}
-		near := false
-		for _, t := range list {
-			if editDistance(w, t) < 2 {
-				near = true
-				break
-			}
+		if anySound(c.prons, sounds) {
+			drop(c.word, "sounds like a word taken")
+			continue
 		}
-		if !near {
-			list = append(list, w)
+		if t := near(c.word, list); t != "" {
+			drop(c.word, "one edit from "+t)
+			continue
+		}
+		list = append(list, c.word)
+		for _, p := range c.prons {
+			sounds[p] = true
 		}
 	}
-	if len(list) < size {
-		return fmt.Errorf("only %d words pass, of %d asked", len(list), size)
+	if o.why != "" {
+		sort.Strings(why)
+		if err := os.WriteFile(o.why, []byte(strings.Join(why, "\n")+"\n"), 0o644); err != nil {
+			return err
+		}
 	}
+	if len(list) < o.size {
+		return fmt.Errorf("only %d words pass, of %d asked (%d candidates)", len(list), o.size, len(pool))
+	}
+	fmt.Fprintf(os.Stderr, "mnemo-words: %d candidates; last taken %q\n", len(pool), list[len(list)-1])
 	sort.Strings(list)
 	if _, err := mnemo.NewWords("check", list); err != nil {
 		return err
@@ -107,14 +213,73 @@ func run(source, blockPath, reservedPath string, size, maxLen int) error {
 	return out.Flush()
 }
 
-// cost is the word's typing cost, with 3-letter words charged one more
-// key for being less distinct.
-func cost(w string) float64 {
-	c := mnemo.QWERTY.Cost(w)
-	if len(w) == 3 {
-		c++
+// irregular are past forms the suffix rules miss.
+var irregular = map[string]bool{
+	"awoke": true, "wept": true, "shook": true, "eaten": true, "fallen": true,
+	"written": true, "broken": true, "frozen": true, "swollen": true,
+	"sewn": true, "burnt": true, "tied": true, "tying": true, "stuck": true,
+	"fried": true, "untied": true, "dying": true, "lying": true,
+}
+
+// inflected reports whether w is a plural or past form of a word in
+// words: "dogs", "boxes", "cherries", "armed", "dragged".
+func inflected(w string, words map[string]bool) bool {
+	if irregular[w] {
+		return true
 	}
-	return c
+	for _, suf := range []string{"s", "es", "ed"} {
+		if stem, ok := strings.CutSuffix(w, suf); ok && words[stem] {
+			return true
+		}
+	}
+	if stem, ok := strings.CutSuffix(w, "ed"); ok && words[stem+"e"] {
+		return true
+	}
+	if stem, ok := strings.CutSuffix(w, "ies"); ok && words[stem+"y"] {
+		return true
+	}
+	if stem, ok := strings.CutSuffix(w, "ied"); ok && words[stem+"y"] {
+		return true
+	}
+	if stem, ok := strings.CutSuffix(w, "ves"); ok && (words[stem+"f"] || words[stem+"fe"]) {
+		return true
+	}
+	if stem, ok := strings.CutSuffix(w, "ed"); ok && len(stem) > 2 && stem[len(stem)-1] == stem[len(stem)-2] && words[stem[:len(stem)-1]] {
+		return true
+	}
+	return false
+}
+
+// gerund reports whether w is the -ing form of another candidate:
+// "bowling" of "bowl", "skating" of "skate", "digging" of "dig".
+func gerund(w string, cands map[string]*cand) bool {
+	stem, ok := strings.CutSuffix(w, "ing")
+	if !ok {
+		return false
+	}
+	if cands[stem] != nil || cands[stem+"e"] != nil {
+		return true
+	}
+	n := len(stem)
+	return n > 2 && stem[n-1] == stem[n-2] && cands[stem[:n-1]] != nil
+}
+
+func near(w string, list []string) string {
+	for _, t := range list {
+		if mnemo.Distance(w, t) < 2 {
+			return t
+		}
+	}
+	return ""
+}
+
+func anySound(prons []string, sounds map[string]bool) bool {
+	for _, p := range prons {
+		if sounds[p] {
+			return true
+		}
+	}
+	return false
 }
 
 func hasRoot(w string, roots []string) bool {
@@ -124,6 +289,34 @@ func hasRoot(w string, roots []string) bool {
 		}
 	}
 	return false
+}
+
+// readCMU reads each word's pronunciations, stress marks dropped.
+func readCMU(path string) (map[string][]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	out := map[string][]string{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		line, _, _ := strings.Cut(sc.Text(), "#")
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		w := fields[0]
+		if i := strings.IndexByte(w, '('); i > 0 {
+			w = w[:i]
+		}
+		ph := make([]string, len(fields)-1)
+		for i, p := range fields[1:] {
+			ph[i] = strings.TrimRight(p, "012")
+		}
+		out[w] = append(out[w], strings.Join(ph, " "))
+	}
+	return out, sc.Err()
 }
 
 func readWords(path string) ([]string, error) {
@@ -143,24 +336,4 @@ func readWords(path string) ([]string, error) {
 		out = append(out, strings.ToLower(fields[len(fields)-1]))
 	}
 	return out, sc.Err()
-}
-
-func editDistance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	cur := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			sub := prev[j-1]
-			if a[i-1] != b[j-1] {
-				sub++
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, sub)
-		}
-		prev, cur = cur, prev
-	}
-	return prev[len(b)]
 }

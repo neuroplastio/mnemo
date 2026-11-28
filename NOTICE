@@ -1,7 +1,18 @@
 mnemo
 Copyright 2026 neuroplastio
 
-words/v1.txt is selected from the EFF Large Wordlist for Passphrases,
-by the Electronic Frontier Foundation, https://www.eff.org/dice,
-licensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/).
-mnemo keeps 1,024 of its words, one per three-letter prefix.
+words/v1.txt is selected, by cmd/mnemo-words, with data from:
+- the concreteness ratings of Brysbaert, Warriner & Kuperman (2014),
+  "Concreteness ratings for 40 thousand generally known English word
+  lemmas", Behavior Research Methods 46:904–911;
+- the word prevalence norms of Brysbaert, Mandera, McCormick & Keuleers
+  (2019), "Word prevalence norms for 62,000 English lemmas", Behavior
+  Research Methods 51:467–479;
+- the CMU Pronouncing Dictionary, Carnegie Mellon University, under its
+  BSD-style licence (https://github.com/cmusphinx/cmudict).
+Only the derived list of words is kept here, not the data.
+
+words/ldnoobw-en.txt holds the single words of the English "List of Dirty,
+Naughty, Obscene, and Otherwise Bad Words"
+(https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).

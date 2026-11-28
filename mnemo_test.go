@@ -11,40 +11,58 @@ import (
 
 var t0 = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 
-func TestParseID(t *testing.T) {
+func TestValidID(t *testing.T) {
 	for _, tc := range []struct {
-		id, kind, part string
-		ok             bool
+		id string
+		ok bool
 	}{
-		{"pjk3mz", "p", "jk3mz", true},
-		{"prjk3mz", "pr", "jk3mz", true},
-		{"issue0000a", "issue", "0000a", true},
-		{"issue000ab", "issue", "000ab", true},
-		{"pjkxmz", "", "", false},
-		{"pjk3mi", "", "", false},
-		{"Pjk3mz", "", "", false},
-		{"jk3mz", "", "", false},
-		{"9jk3mz", "", "", false},
+		{"jk3mz", true},
+		{"0000a", true},
+		{"00000", true},
+		{"jkxmz", false},
+		{"jk3mi", false},
+		{"Jk3mz", false},
+		{"jk3m", false},
+		{"pjk3mz", false},
 	} {
-		kind, part, ok := ParseID(tc.id)
-		if ok != tc.ok || ok && (kind != tc.kind || part != tc.part) {
-			t.Errorf("ParseID(%q) = %q, %q, %v; want %q, %q, %v", tc.id, kind, part, ok, tc.kind, tc.part, tc.ok)
+		if got := ValidID(tc.id); got != tc.ok {
+			t.Errorf("ValidID(%q) = %v", tc.id, got)
 		}
 	}
-	if !IDShaped("PJK3MZ") {
-		t.Error("PJK3MZ reads as an id")
+	if !IDShaped("JK3MZ") {
+		t.Error("JK3MZ reads as an id")
 	}
-	if IDShaped("fiddle") {
-		t.Error("fiddle has no digit, so it is no id")
+	if IDShaped("fiddle") || IDShaped("cedar") {
+		t.Error("a word with no digit is no id")
 	}
-	if IDShaped("backend") {
-		t.Error("backend has no digit, so it is no id")
+}
+
+func TestDistance(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		d    int
+	}{
+		{"", "", 0},
+		{"amber", "amber", 0},
+		{"amber", "ambre", 1},
+		{"amber", "ambers", 1},
+		{"amber", "umber", 1},
+		{"cedar", "cider", 2},
+		{"", "cedar", 5},
+		{"ca", "abc", 3},
+	} {
+		if got := Distance(tc.a, tc.b); got != tc.d {
+			t.Errorf("Distance(%q, %q) = %d, want %d", tc.a, tc.b, got, tc.d)
+		}
+		if got := Distance(tc.b, tc.a); got != tc.d {
+			t.Errorf("Distance(%q, %q) = %d, want %d", tc.b, tc.a, got, tc.d)
+		}
 	}
 }
 
 func TestEncodeRoundTrip(t *testing.T) {
 	for _, v := range []uint32{0, 1, 31, 32, 1<<25 - 1, 123456} {
-		if got := decodeBits(encodePart(v)); got != v {
+		if got := decodeBits(encodeID(v)); got != v {
 			t.Errorf("decode(encode(%d)) = %d", v, got)
 		}
 	}
@@ -67,40 +85,15 @@ func readList(t *testing.T, path string) map[string]bool {
 	return out
 }
 
-func editDistance(a, b string) int {
-	prev, cur := make([]int, len(b)+1), make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			sub := prev[j-1]
-			if a[i-1] != b[j-1] {
-				sub++
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, sub)
-		}
-		prev, cur = cur, prev
-	}
-	return prev[len(b)]
-}
-
 func TestWords1(t *testing.T) {
 	list := Words1.List()
-	if len(list) != 1024 {
+	if len(list) != 2048 {
 		t.Fatalf("Words1 has %d words", len(list))
 	}
 	block, reserved := readList(t, "words/blocklist.txt"), readList(t, "words/reserved.txt")
-	prefixes := map[string]string{}
 	for i, w := range list {
-		if len(w) < 3 || len(w) > 8 {
-			t.Errorf("%q is not 3–8 letters", w)
-		}
-		if p := w[:3]; prefixes[p] != "" {
-			t.Errorf("%q and %q share %q", prefixes[p], w, p)
-		} else {
-			prefixes[p] = w
+		if len(w) < 4 || len(w) > 8 {
+			t.Errorf("%q is not 4–8 letters", w)
 		}
 		if reserved[w] || block[w] {
 			t.Errorf("%q is blocked or reserved", w)
@@ -111,7 +104,7 @@ func TestWords1(t *testing.T) {
 			}
 		}
 		for _, o := range list[i+1:] {
-			if editDistance(w, o) < 2 {
+			if Distance(w, o) < 2 {
 				t.Errorf("%q and %q are one edit apart", w, o)
 			}
 		}
@@ -130,8 +123,8 @@ func TestLayoutCost(t *testing.T) {
 	}
 }
 
-func resolvesTo(ix *Index, form string, kind string, want Entry) bool {
-	got := ix.Resolve(form, kind)
+func resolvesTo(ix *Index, form string, want Entry) bool {
+	got := ix.Resolve(form)
 	return len(got) == 1 && got[0].ID == want.ID && got[0].Machine == want.Machine
 }
 
@@ -157,8 +150,8 @@ func TestShowResolvesBack(t *testing.T) {
 			}
 			live[i].Name = name
 		case r.IntN(8) == 0:
-			e := Entry{Machine: "box", ID: []string{"p", "t", "pr"}[r.IntN(3)] + encodePart(r.Uint32()&(1<<25-1))}
-			if _, _, ok := ParseID(e.ID); !ok {
+			e := Entry{Machine: "box", ID: encodeID(r.Uint32() & (1<<25 - 1))}
+			if !ValidID(e.ID) {
 				continue
 			}
 			if err := ix.Add(e); err != nil {
@@ -167,7 +160,7 @@ func TestShowResolvesBack(t *testing.T) {
 			got, _ := ix.Get(Ref{e.Machine, e.ID})
 			live = append(live, got)
 		default:
-			e, err := ix.New([]string{"p", "t", "pr"}[r.IntN(3)], now, r)
+			e, err := ix.New(now, r)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,18 +170,17 @@ func TestShowResolvesBack(t *testing.T) {
 			continue
 		}
 		for _, e := range live {
-			kind, _, _ := ParseID(e.ID)
 			s, ok := ix.Show(Ref{e.Machine, e.ID})
 			if !ok {
 				t.Fatalf("%s:%s not shown", e.Machine, e.ID)
 			}
-			if !resolvesTo(ix, Format(s), kind, e) {
-				t.Fatalf("step %d: %q resolves to %v, not %s:%s", step, Format(s), ix.Resolve(Format(s), kind), e.Machine, e.ID)
+			if !resolvesTo(ix, Format(s), e) {
+				t.Fatalf("step %d: %q resolves to %v, not %s:%s", step, Format(s), ix.Resolve(Format(s)), e.Machine, e.ID)
 			}
-			if s.Prefix != "" && s.Machine == "" && !resolvesTo(ix, s.Prefix, kind, e) {
-				t.Fatalf("step %d: prefix %q alone resolves to %v, not %s", step, s.Prefix, ix.Resolve(s.Prefix, kind), e.ID)
+			if s.Prefix != "" && s.Machine == "" && !resolvesTo(ix, s.Prefix, e) {
+				t.Fatalf("step %d: prefix %q alone resolves to %v, not %s", step, s.Prefix, ix.Resolve(s.Prefix), e.ID)
 			}
-			if !resolvesTo(ix, e.Machine+":"+e.ID, kind, e) {
+			if !resolvesTo(ix, e.Machine+":"+e.ID, e) {
 				t.Fatalf("full id %s:%s doesn't resolve", e.Machine, e.ID)
 			}
 		}
@@ -197,8 +189,8 @@ func TestShowResolvesBack(t *testing.T) {
 
 func TestShowForms(t *testing.T) {
 	ix := NewIndex(Config{Machine: "fw"})
-	a := Entry{ID: "pa4kfs", Name: "amber"}
-	b := Entry{ID: "pj7dhq", Name: "cedar"}
+	a := Entry{ID: "k4kfs", Name: "amber"}
+	b := Entry{ID: "m7dhq", Name: "cedar"}
 	for _, e := range []Entry{a, b} {
 		if err := ix.Add(e); err != nil {
 			t.Fatal(err)
@@ -214,26 +206,26 @@ func TestShowForms(t *testing.T) {
 	if err := ix.Rename(Ref{ID: b.ID}, "amber"); err != nil {
 		t.Fatal(err)
 	}
-	if got := show(a, ""); got != "amber pa" {
-		t.Errorf("shared name shows %q, want amber pa", got)
+	if got := show(a, ""); got != "amber k" {
+		t.Errorf("shared name shows %q, want amber k", got)
 	}
-	if got := ix.Resolve("amber", "p"); len(got) != 2 {
+	if got := ix.Resolve("amber"); len(got) != 2 {
 		t.Errorf("amber should be ambiguous, got %v", got)
 	}
-	if got := ix.Resolve("amb", "p"); len(got) != 2 {
+	if got := ix.Resolve("amb"); len(got) != 2 {
 		t.Errorf("amb should be ambiguous, got %v", got)
 	}
 	// Another machine brings the same id.
 	if err := ix.Add(Entry{Machine: "box", ID: a.ID, Name: "amber"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := show(a, "fw"); got != "fw:amber pa" {
-		t.Errorf("a duplicated id shows %q, want fw:amber pa", got)
+	if got := show(a, "fw"); got != "fw:amber k" {
+		t.Errorf("a duplicated id shows %q, want fw:amber k", got)
 	}
 	if got := show(a, "box"); got != "box:amber" {
 		t.Errorf("a duplicated id shows %q, want box:amber", got)
 	}
-	if ix.Rename(Ref{ID: a.ID}, "pa4kf0") == nil {
+	if ix.Rename(Ref{ID: a.ID}, "k4kf0") == nil {
 		t.Error("an id-shaped name was accepted")
 	}
 }
@@ -244,7 +236,7 @@ func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 	words := map[string]bool{}
 	var made []Entry
 	for range 200 {
-		e, err := ix.New("p", t0, r)
+		e, err := ix.New(t0, r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +256,7 @@ func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 		freed[e.Name] = true
 	}
 	for range 50 {
-		e, err := ix.New("p", t0.Add(2*time.Hour), r)
+		e, err := ix.New(t0.Add(2*time.Hour), r)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -283,13 +275,33 @@ func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 	}
 }
 
+func TestNewKeepsLiveWordsApart(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	ix := NewIndex(Config{})
+	var words []string
+	for range 60 {
+		e, err := ix.New(t0, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		words = append(words, e.Name)
+	}
+	for i, a := range words {
+		for _, b := range words[i+1:] {
+			if a[:3] == b[:3] || Distance(a, b) < 3 {
+				t.Errorf("live words %q and %q could be taken for each other", a, b)
+			}
+		}
+	}
+}
+
 func TestNewIsDeterministic(t *testing.T) {
 	gen := func() []string {
 		r := rand.New(rand.NewPCG(9, 9))
 		ix := NewIndex(Config{})
 		var out []string
 		for range 20 {
-			e, _ := ix.New("t", t0, r)
+			e, _ := ix.New(t0, r)
 			out = append(out, e.ID+" "+e.Name)
 		}
 		return out

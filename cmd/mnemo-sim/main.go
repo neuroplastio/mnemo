@@ -89,7 +89,6 @@ type live struct {
 
 type check struct {
 	form   string
-	kind   string
 	id     string
 	due    time.Time
 	window int
@@ -196,7 +195,7 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 		m := r.IntN(sc.machines)
 		counter++
 		l := &live{machine: m, born: t, dies: t.Add(time.Duration(r.ExpFloat64() * meanLife)), counter: counter}
-		e, err := ix[m].New("p", t, r)
+		e, err := ix[m].New(t, r)
 		if err != nil {
 			panic(err)
 		}
@@ -243,7 +242,7 @@ func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) b
 				}
 			}
 		} else {
-			got = ix.Resolve(c.form, c.kind)
+			got = ix.Resolve(c.form)
 		}
 		res.checks[c.window][2]++
 		switch {
@@ -289,7 +288,7 @@ func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) b
 		res.costs = append(res.costs, cost)
 		if i%stride == 0 {
 			for w, d := range windows {
-				*pending = append(*pending, check{form: form, kind: "p", id: l.id, due: now.Add(d), window: w})
+				*pending = append(*pending, check{form: form, id: l.id, due: now.Add(d), window: w})
 			}
 		}
 	}
@@ -305,7 +304,7 @@ func typed(ix *mnemo.Index, l *live, form, scheme string) (int, float64) {
 	best, bestCost := len(form), math.Inf(1)
 	for n := 1; n <= len(got.Name); n++ {
 		in := got.Name[:n]
-		if r := ix.Resolve(in, "p"); len(r) == 1 && r[0].ID == l.id {
+		if r := ix.Resolve(in); len(r) == 1 && r[0].ID == l.id {
 			best, bestCost = n, mnemo.QWERTY.Cost(in)
 			break
 		}
@@ -323,7 +322,7 @@ func typed(ix *mnemo.Index, l *live, form, scheme string) (int, float64) {
 
 // idPrefix is l's shortest id prefix that no other live id shares.
 func idPrefix(ix *mnemo.Index, l *live) string {
-	for n := 2; n <= len(l.id); n++ {
+	for n := 1; n <= len(l.id); n++ {
 		hits := 0
 		for _, e := range ix.Entries() {
 			if strings.HasPrefix(e.ID, l.id[:n]) {
@@ -401,7 +400,7 @@ func twinTest(seed uint64) {
 					ix := mnemo.NewIndex(c)
 					base := rand.New(rand.NewPCG(seed, uint64(run)))
 					for range n {
-						if _, err := ix.New("p", time.Unix(0, 0), base); err != nil {
+						if _, err := ix.New(time.Unix(0, 0), base); err != nil {
 							panic(err)
 						}
 					}
@@ -412,14 +411,14 @@ func twinTest(seed uint64) {
 				rb := rand.New(rand.NewPCG(seed+2, uint64(run)))
 				ida, wa := map[string]bool{}, map[string]bool{}
 				for i := range m {
-					e, _ := a.New("p", time.Unix(0, 0), ra)
+					e, _ := a.New(time.Unix(0, 0), ra)
 					ida[e.ID] = true
 					if i < words {
 						wa[e.Name] = true
 					}
 				}
 				for i := range m {
-					e, _ := b.New("p", time.Unix(0, 0), rb)
+					e, _ := b.New(time.Unix(0, 0), rb)
 					if ida[e.ID] {
 						shared++
 					}

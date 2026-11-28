@@ -12,7 +12,10 @@ check:
 sim:
 	$(GO) run ./cmd/mnemo-sim -scenario all
 
-# Rebuild words/v1.txt from the EFF large list: make words SOURCE=path.
+# Rebuild words/v1.txt from the word norms named in NOTICE, downloaded to
+# NORMS: conc.xlsx (concreteness), known.xlsx (prevalence), vars.xlsx
+# (word variables) and cmudict.dict.
 words:
-	$(GO) run ./cmd/mnemo-words -source "$(SOURCE)" -size 1024 > words/v1.txt.new
+	$(GO) run ./cmd/mnemo-words -conc "$(NORMS)/conc.xlsx" -known "$(NORMS)/known.xlsx" \
+		-vars "$(NORMS)/vars.xlsx" -cmudict "$(NORMS)/cmudict.dict" > words/v1.txt.new
 	mv words/v1.txt.new words/v1.txt
