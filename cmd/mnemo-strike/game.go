@@ -24,7 +24,8 @@ const (
 	// shared; type enough of it and press enter, as a command reads a
 	// handle.
 	Names = "names"
-	// IDs: each alien shows its id as plx spells it, kind letter first;
+	// IDs: each alien shows its id as a program with kind letters spells it,
+	// kind letter first;
 	// type the kind and the start of the id no other alien of the kind
 	// shares, and it fires as soon as one is left, like a link hint.
 	IDs = "ids"
@@ -42,12 +43,12 @@ var levels = []struct {
 	{"hard", 0.7, 0.65, 2},
 }
 
-// kinds are plx's kinds of resource, a letter each in front of the id; each
-// has an index of its own. Names mode uses only the first.
+// kinds are a program's kinds of resource, a letter each in front of the
+// id; each has an index of its own. Names mode uses only the first.
 var kinds = []struct{ letter, noun string }{
-	{"p", "pane"},
-	{"t", "tab"},
-	{"w", "workspace"},
+	{"p", "probe"},
+	{"t", "tank"},
+	{"w", "wasp"},
 }
 
 // alien is one live resource, falling. Its element is keyed by its id, so
@@ -55,7 +56,8 @@ var kinds = []struct{ letter, noun string }{
 // program never moves it.
 type alien struct {
 	kind  string
-	ref   mnemo.Ref
+	space string // "here", or "rift" for the rift's
+	id    string
 	key   string // element id
 	clone bool   // renamed to another live alien's name (names mode)
 	tag   string // the longest id tag it has been shown with (names mode)
@@ -79,7 +81,8 @@ func (a *alien) y(now time.Time) float64 {
 type Game struct {
 	Mode   string
 	ix     map[string]*mnemo.Index // per kind: every live alien of it
-	rift   *mnemo.Index            // the rift's: it never sees ours
+	rift   *mnemo.Index            // the rift's space: it never sees ours
+	view   *mnemo.Join             // ours of kind p and the rift's, shown together
 	aliens []*alien
 	binds  []surfui.KeyBinding
 
@@ -158,9 +161,12 @@ func (g *Game) pause(on bool) {
 func (g *Game) reset() {
 	g.ix = map[string]*mnemo.Index{}
 	for _, k := range kinds {
-		g.ix[k.letter] = mnemo.NewIndex(mnemo.Config{Machine: "here", Lead: g.lead(k.letter)})
+		g.ix[k.letter] = mnemo.NewIndex(mnemo.Config{Lead: g.lead(k.letter)})
 	}
-	g.rift = mnemo.NewIndex(mnemo.Config{Machine: "rift", Lead: g.lead("p")})
+	g.rift = mnemo.NewIndex(mnemo.Config{Lead: g.lead("p")})
+	g.view = mnemo.NewJoin()
+	_ = g.view.Add("here", g.ix["p"])
+	_ = g.view.Add("rift", g.rift)
 	g.aliens = nil
 	g.Input, g.Status, g.StatusK = "", "", ""
 	g.Score, g.Lives, g.Wave, g.Combo, g.Kills, g.Typed, g.Shown = 0, levels[g.Level].lives, 0, 0, 0, 0, 0
@@ -190,11 +196,11 @@ func (g *Game) nextWave() {
 func (g *Game) waveNote() string {
 	switch {
 	case g.Wave%4 == 0 && g.Mode == IDs:
-		return ": panes from the rift join, with ids handed out out of touch with ours"
+		return ": probes from the rift join, with ids handed out out of touch with ours"
 	case g.Wave%4 == 0:
 		return ": the rift joins, named out of touch with us"
 	case g.Wave%3 == 0 && g.Mode == IDs:
-		return ": a swarm of panes, so their hints grow"
+		return ": a swarm of probes, so their hints grow"
 	case g.Wave%3 == 0:
 		return ": twins share a name, so aim by their tag"
 	}
@@ -215,7 +221,7 @@ func (g *Game) live() int {
 	return n
 }
 
-// spawn hands an alien a new id, as plx hands a new resource one, and
+// spawn hands an alien a new id, as a program hands a new resource one, and
 // drops it in at the top.
 func (g *Game) spawn(now time.Time) {
 	kind := "p"
@@ -228,21 +234,23 @@ func (g *Game) spawn(now time.Time) {
 	if g.Wave%4 == 0 && g.rng.IntN(2) == 0 {
 		// The rift's index never saw ours, so what it hands out may
 		// land beside ours: the same word, or an id with our start.
-		a.kind = "p"
-		if e, err = g.rift.New(now, g.rng); err == nil {
-			err = g.ix["p"].Add(e)
-		}
-		a.rift = true
+		a.kind, a.space, a.rift = "p", "rift", true
+		e, err = g.rift.New(now, g.rng)
 	} else {
-		e, err = g.ix[kind].New(now, g.rng)
+		a.space = "here"
+		if kind == "p" {
+			e, err = g.view.New("here", now, g.rng) // apart from the rift's too
+		} else {
+			e, err = g.ix[kind].New(now, g.rng)
+		}
 	}
 	if err != nil {
 		return
 	}
-	a.ref = mnemo.Ref{Machine: e.Machine, ID: e.ID}
-	a.key = "al-" + e.Machine + "-" + a.kind + e.ID
+	a.id = e.ID
+	a.key = "al-" + a.space + "-" + a.kind + e.ID
 	if g.Mode == Names && g.Wave%3 == 0 && g.rng.IntN(3) > 0 {
-		if twin, ok := g.twinName(); ok && g.ix["p"].Rename(a.ref, twin) == nil {
+		if twin, ok := g.twinName(); ok && g.index(a).Rename(a.id, twin) == nil {
 			a.clone = true
 		}
 	}
@@ -272,15 +280,22 @@ func abs(v float64) float64 {
 	return v
 }
 
+// index is the index the alien's space is.
+func (g *Game) index(a *alien) *mnemo.Index {
+	if a.rift {
+		return g.rift
+	}
+	return g.ix[a.kind]
+}
+
 // twinName is the name of a live alien no other alien shares yet.
 func (g *Game) twinName() (string, bool) {
-	ix := g.ix["p"]
 	var names []string
 	for _, a := range g.aliens {
 		if a.dead || a.clone {
 			continue
 		}
-		if e, ok := ix.Get(a.ref); ok && len(ix.Resolve(e.Name)) == 1 {
+		if e, ok := g.view.Get(a.space, a.id); ok && len(g.view.Resolve(e.Name)) == 1 {
 			names = append(names, e.Name)
 		}
 	}
@@ -298,17 +313,17 @@ func (g *Game) shown(a *alien) string {
 		return a.form
 	}
 	if g.Mode == IDs {
-		return a.kind + a.ref.ID
+		return a.kind + a.id
 	}
-	if s, ok := g.ix["p"].Show(a.ref); ok {
-		if s.Machine == "" && len(a.tag) > len(s.Prefix) {
+	if s, ok := g.view.Show(a.space, a.id); ok {
+		if s.Space == "" && len(a.tag) > len(s.Prefix) {
 			// The tag it was shown with still picks it out, so it
 			// stays: a person who learned "country s" can type it.
 			return s.Name + " " + a.tag
 		}
 		return mnemo.Format(s)
 	}
-	e, _ := g.ix["p"].Get(a.ref)
+	e, _ := g.view.Get(a.space, a.id)
 	return e.Name
 }
 
@@ -322,7 +337,7 @@ func (g *Game) remember() {
 		if a.dead {
 			continue
 		}
-		if s, ok := g.ix["p"].Show(a.ref); ok && len(s.Prefix) > len(a.tag) {
+		if s, ok := g.view.Show(a.space, a.id); ok && len(s.Prefix) > len(a.tag) {
 			a.tag = s.Prefix
 		}
 	}
@@ -345,7 +360,7 @@ func (g *Game) need(a *alien) (start, end int) {
 		}
 	}
 	if g.Mode == Names && !a.dead {
-		if sh, ok := g.ix["p"].Show(a.ref); ok && sh.Prefix != "" && sh.Machine == "" && len(sh.Prefix) < end {
+		if sh, ok := g.view.Show(a.space, a.id); ok && sh.Prefix != "" && sh.Space == "" && len(sh.Prefix) < end {
 			if got := g.resolve(sh.Prefix); len(got) == 1 && got[0] == a {
 				return len(d) - len(sh.Prefix), len(d)
 			}
@@ -363,15 +378,15 @@ func (g *Game) resolve(in string) []*alien {
 			return nil
 		}
 		for _, a := range g.aliens {
-			if !a.dead && a.kind == in[:1] && strings.HasPrefix(a.ref.ID, in[1:]) {
+			if !a.dead && a.kind == in[:1] && strings.HasPrefix(a.id, in[1:]) {
 				out = append(out, a)
 			}
 		}
 		return out
 	}
-	for _, e := range g.ix["p"].Resolve(in) {
+	for _, m := range g.view.Resolve(in) {
 		for _, a := range g.aliens {
-			if !a.dead && a.ref == (mnemo.Ref{Machine: e.Machine, ID: e.ID}) {
+			if !a.dead && a.space == m.Space && a.id == m.Entry.ID {
 				out = append(out, a)
 			}
 		}
@@ -479,7 +494,7 @@ var pauseMenu = []struct{ Key, Label string }{
 	{"esc", "go on"},
 	{"r", "restart"},
 	{"1", "new game: names"},
-	{"2", "new game: plx ids"},
+	{"2", "new game: kind ids"},
 	{"d", "difficulty"},
 	{"m", "sound"},
 	{"ctrl+q", "quit"},
@@ -527,7 +542,7 @@ func (g *Game) shiftLevel(k string) {
 	g.sfx.play("keyclick")
 }
 
-// typedID reads the input as plx would read a typed id: the kind letter,
+// typedID reads the input as a program would read a typed id: the kind letter,
 // then the start of an id. It fires once one alien is left, and misses
 // once none is.
 func (g *Game) typedID(c string) {
@@ -639,10 +654,7 @@ func (g *Game) kill(a *alien, now time.Time) {
 	a.deadY = a.y(now)
 	a.dead = true
 	a.gone = now.Add(600 * time.Millisecond)
-	g.ix[a.kind].Remove(a.ref, now)
-	if a.rift {
-		g.rift.Remove(a.ref, now)
-	}
+	_ = g.index(a).Remove(a.id, now)
 }
 
 // tick moves the game to now: spawns, landings, and what expires.

@@ -67,7 +67,7 @@ func newLayout(name string, rows [4]string) *Layout {
 	return l
 }
 
-// The layouts mnemo knows.
+// The layouts mnemo knows, for [Config.Layout].
 var (
 	QWERTY  = newLayout("qwerty", [4]string{"1234567890", "qwertyuiop", "asdfghjkl;", "zxcvbnm,./"})
 	Colemak = newLayout("colemak", [4]string{"1234567890", "qwfpgjluy;", "arstdhneio", "zxcvbkm,./"})
@@ -77,8 +77,9 @@ var (
 // Name names the layout.
 func (l *Layout) Name() string { return l.name }
 
-// Cost is the typing score of s. A character the layout doesn't place
-// costs 3 keystroke equivalents.
+// Cost is the typing score of s, case ignored. A character the layout
+// doesn't place costs 3 keystroke equivalents and breaks the chain of
+// pairs.
 func (l *Layout) Cost(s string) float64 {
 	total := 0.0
 	var prev keyPos

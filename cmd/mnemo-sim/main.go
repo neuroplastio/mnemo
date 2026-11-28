@@ -12,9 +12,10 @@
 //
 // Workload: Poisson arrivals at -rate per machine per day, exponential
 // lifetimes with mean -live/-rate days, so about -live entries are alive
-// on each machine. With -machines above 1, machines work alone until
-// -join, then learn each other's entries and stay in touch. Metrics are
-// measured from machine 0's view, once a day.
+// on each machine. Each machine is a space, an index of its own, and sees
+// the others through a join. With -machines above 1, machines work alone
+// until -join, when every machine's join takes in the others' spaces, and
+// stay in touch. Metrics are measured from machine 0's view, once a day.
 package main
 
 import (
@@ -89,7 +90,7 @@ type live struct {
 
 type check struct {
 	form   string
-	id     string
+	key    string // label:id
 	due    time.Time
 	window int
 }
@@ -114,16 +115,18 @@ const day = 24 * time.Hour
 func simulate(sc scenario, scheme string, seed uint64) result {
 	r := rand.New(rand.NewPCG(seed, uint64(len(scheme))))
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	cfg := func(m int) mnemo.Config {
-		c := mnemo.Config{Machine: "m" + strconv.Itoa(m)}
-		if scheme == "unsteered" || scheme == "idonly" {
-			c.Candidates = 1
-		}
-		return c
+	cfg := mnemo.Config{}
+	if scheme == "unsteered" || scheme == "idonly" {
+		cfg.Candidates = 1
 	}
 	ix := make([]*mnemo.Index, sc.machines)
+	view := make([]*mnemo.Join, sc.machines)
 	for m := range ix {
-		ix[m] = mnemo.NewIndex(cfg(m))
+		ix[m] = mnemo.NewIndex(cfg)
+		view[m] = mnemo.NewJoin()
+		if err := view[m].Add(label(m), ix[m]); err != nil {
+			panic(err)
+		}
 	}
 	joined := sc.machines == 1
 	var alive []*live
@@ -134,20 +137,19 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 	counter := 0
 	meanLife := sc.live / sc.rate * float64(day)
 
-	key := func(l *live) string { return strconv.Itoa(l.machine) + ":" + l.id }
+	key := func(l *live) string { return label(l.machine) + ":" + l.id }
 	shownOf := func(l *live) (string, string) {
 		if scheme == "counter" {
 			return "p-" + strconv.Itoa(l.counter), ""
 		}
-		ref := mnemo.Ref{Machine: "m" + strconv.Itoa(l.machine), ID: l.id}
-		s, ok := ix[0].Show(ref)
+		s, ok := view[0].Show(label(l.machine), l.id)
 		if !ok {
 			return "", ""
 		}
 		if scheme == "idonly" {
-			return idPrefix(ix[0], l), s.Machine
+			return idPrefix(view[0], l), s.Space
 		}
-		return mnemo.Format(s), s.Machine
+		return mnemo.Format(s), s.Space
 	}
 	visible := func(l *live) bool { return l.machine == 0 || joined }
 
@@ -163,11 +165,7 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 			}
 			l := alive[0]
 			alive = alive[1:]
-			for m := range ix {
-				if m == l.machine || joined {
-					_ = ix[m].Remove(mnemo.Ref{Machine: "m" + strconv.Itoa(l.machine), ID: l.id}, l.dies)
-				}
-			}
+			_ = ix[l.machine].Remove(l.id, l.dies)
 			if visible(l) {
 				res.ended++
 				if changedOnce[key(l)] {
@@ -179,36 +177,26 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 			if !joined && sc.join > 0 && nextDay.Sub(start) >= time.Duration(sc.join)*day {
 				joined = true
 				for m := range ix {
-					for _, l := range alive {
-						if l.machine != m {
-							got, _ := ix[l.machine].Get(mnemo.Ref{Machine: "m" + strconv.Itoa(l.machine), ID: l.id})
-							if err := ix[m].Add(got); err != nil {
+					for o := range ix {
+						if o != m {
+							if err := view[m].Add(label(o), ix[o]); err != nil {
 								panic(err)
 							}
 						}
 					}
 				}
 			}
-			snapshot(&res, ix[0], alive, visible, shownOf, scheme, &pending, nextDay, lastShown, changedOnce, key)
+			snapshot(&res, view[0], alive, visible, shownOf, scheme, &pending, nextDay, lastShown, changedOnce, key)
 			nextDay = nextDay.Add(day)
 		}
 		m := r.IntN(sc.machines)
 		counter++
 		l := &live{machine: m, born: t, dies: t.Add(time.Duration(r.ExpFloat64() * meanLife)), counter: counter}
-		e, err := ix[m].New(t, r)
+		e, err := view[m].New(label(m), t, r)
 		if err != nil {
 			panic(err)
 		}
 		l.id = e.ID
-		if joined {
-			for o := range ix {
-				if o != m {
-					if err := ix[o].Add(e); err != nil {
-						panic(err)
-					}
-				}
-			}
-		}
 		i := sort.Search(len(alive), func(i int) bool { return alive[i].dies.After(l.dies) })
 		alive = append(alive, nil)
 		copy(alive[i+1:], alive[i:])
@@ -225,7 +213,9 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 	return res
 }
 
-func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) bool,
+func label(m int) string { return "m" + strconv.Itoa(m) }
+
+func snapshot(res *result, view *mnemo.Join, alive []*live, visible func(*live) bool,
 	shownOf func(*live) (string, string), scheme string, pending *[]check, now time.Time,
 	lastShown map[string]string, changedOnce map[string]bool, key func(*live) string) {
 	keep := (*pending)[:0]
@@ -234,21 +224,23 @@ func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) b
 			keep = append(keep, c)
 			continue
 		}
-		var got []mnemo.Entry
+		var got []string
 		if scheme == "counter" {
 			for _, l := range alive {
 				if "p-"+strconv.Itoa(l.counter) == c.form {
-					got = append(got, mnemo.Entry{ID: l.id})
+					got = append(got, key(l))
 				}
 			}
 		} else {
-			got = ix.Resolve(c.form)
+			for _, m := range view.Resolve(c.form) {
+				got = append(got, m.Space+":"+m.Entry.ID)
+			}
 		}
 		res.checks[c.window][2]++
 		switch {
 		case len(got) > 1:
 			res.checks[c.window][1]++
-		case len(got) == 1 && got[0].ID != c.id:
+		case len(got) == 1 && got[0] != c.key:
 			res.checks[c.window][0]++
 		}
 	}
@@ -283,12 +275,12 @@ func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) b
 		if scheme != "idonly" && scheme != "counter" && !strings.ContainsAny(form, " :") {
 			res.alone++
 		}
-		keys, cost := typed(ix, l, form, scheme)
+		keys, cost := typed(view, l, form, scheme)
 		res.keys = append(res.keys, keys)
 		res.costs = append(res.costs, cost)
 		if i%stride == 0 {
 			for w, d := range windows {
-				*pending = append(*pending, check{form: form, id: l.id, due: now.Add(d), window: w})
+				*pending = append(*pending, check{form: form, key: k, due: now.Add(d), window: w})
 			}
 		}
 	}
@@ -296,20 +288,21 @@ func snapshot(res *result, ix *mnemo.Index, alive []*live, visible func(*live) b
 
 // typed is the shortest input a person can type that reaches l alone: a
 // prefix of its name, or the id prefix shown.
-func typed(ix *mnemo.Index, l *live, form, scheme string) (int, float64) {
+func typed(view *mnemo.Join, l *live, form, scheme string) (int, float64) {
 	if scheme == "counter" || scheme == "idonly" {
 		return len(form), mnemo.QWERTY.Cost(form)
 	}
-	got, _ := ix.Get(mnemo.Ref{Machine: "m" + strconv.Itoa(l.machine), ID: l.id})
+	space := label(l.machine)
+	got, _ := view.Get(space, l.id)
 	best, bestCost := len(form), math.Inf(1)
 	for n := 1; n <= len(got.Name); n++ {
 		in := got.Name[:n]
-		if r := ix.Resolve(in); len(r) == 1 && r[0].ID == l.id {
+		if r := view.Resolve(in); len(r) == 1 && r[0].Space == space && r[0].Entry.ID == l.id {
 			best, bestCost = n, mnemo.QWERTY.Cost(in)
 			break
 		}
 	}
-	if s, _ := ix.Show(mnemo.Ref{Machine: got.Machine, ID: got.ID}); s.Prefix != "" && s.Machine == "" {
+	if s, _ := view.Show(space, l.id); s.Prefix != "" && s.Space == "" {
 		if c := mnemo.QWERTY.Cost(s.Prefix); math.IsInf(bestCost, 1) || c < bestCost {
 			best, bestCost = len(s.Prefix), c
 		}
@@ -321,11 +314,12 @@ func typed(ix *mnemo.Index, l *live, form, scheme string) (int, float64) {
 }
 
 // idPrefix is l's shortest id prefix that no other live id shares.
-func idPrefix(ix *mnemo.Index, l *live) string {
+func idPrefix(view *mnemo.Join, l *live) string {
+	entries := view.Entries()
 	for n := 1; n <= len(l.id); n++ {
 		hits := 0
-		for _, e := range ix.Entries() {
-			if strings.HasPrefix(e.ID, l.id[:n]) {
+		for _, m := range entries {
+			if strings.HasPrefix(m.Entry.ID, l.id[:n]) {
 				hits++
 			}
 		}
@@ -393,7 +387,7 @@ func twinTest(seed uint64) {
 			shared, sharedWords := 0, 0
 			for run := range runs {
 				mk := func(s uint64) *mnemo.Index {
-					c := mnemo.Config{Machine: "a"}
+					c := mnemo.Config{}
 					if scheme == "unsteered" {
 						c.Candidates = 1
 					}

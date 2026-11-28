@@ -33,7 +33,7 @@ func (g *Game) label(a *alien) label {
 	switch {
 	case strings.HasPrefix(strings.ToLower(d), in):
 		from = 0
-	case tagAt > 0 && strings.HasPrefix(a.ref.ID, in): // the tag alone
+	case tagAt > 0 && strings.HasPrefix(a.id, in): // the tag alone
 		from = tagAt
 	}
 	if from < 0 {

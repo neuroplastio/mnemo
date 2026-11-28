@@ -10,8 +10,10 @@ import (
 //go:embed words/v1.txt
 var words1 string
 
-// Words is a versioned word list. Its order is part of the format: an
-// id's last three characters pick a word by position.
+// Words is a versioned word list, safe for concurrent use. Its order is
+// part of the format: an id's last three characters pick a word by
+// position, so a released list never changes, and a new list is a new
+// version.
 type Words struct {
 	version string
 	list    []string
@@ -22,7 +24,9 @@ type Words struct {
 	near     [][]int32
 }
 
-// Words1 is the first list.
+// Words1 is the first list: 2,048 concrete, common English words of 4 to 8
+// letters, each at least 2 edits from every other and none sounding like
+// another. cmd/mnemo-words builds it; NOTICE names its sources.
 var Words1 = mustWords("1", strings.Fields(words1))
 
 func mustWords(version string, list []string) *Words {
@@ -33,8 +37,10 @@ func mustWords(version string, list []string) *Words {
 	return w
 }
 
-// NewWords checks a list and makes it usable. It needs a power of two
-// between 2 and 32,768 words, each lowercase a–z, none repeated.
+// NewWords checks a list and makes it usable, for a program that brings
+// its own. It needs a power of two between 2 and 32,768 words, each
+// lowercase a–z, none repeated. The version is the program's name for the
+// list.
 func NewWords(version string, list []string) (*Words, error) {
 	n := len(list)
 	if n < 2 || n > 1<<15 || n&(n-1) != 0 {
@@ -71,25 +77,26 @@ func (w *Words) Len() int { return len(w.list) }
 func (w *Words) List() []string { return append([]string(nil), w.list...) }
 
 // ForID is the word an id maps to: the low bits of its last three
-// characters pick it.
+// characters pick it, so every id has one. It is "" if id is not an id
+// ([ValidID]).
 func (w *Words) ForID(id string) string {
+	if !ValidID(id) {
+		return ""
+	}
 	v := decodeBits(id[len(id)-3:])
 	return w.list[v&(1<<w.bits-1)]
 }
 
-// neighbours are the words a person could take w for: the same first
-// three letters, or fewer than 3 edits apart. Nil if w is not listed.
-func (w *Words) neighbours(word string) []string {
+// neighbours are the positions of the words a person could take word for:
+// the same first three letters, or fewer than 3 edits apart. Nil if word
+// is not listed. The slice is shared: don't change it.
+func (w *Words) neighbours(word string) []int32 {
 	i, ok := w.index[word]
 	if !ok {
 		return nil
 	}
 	w.nearOnce.Do(w.buildNear)
-	out := make([]string, len(w.near[i]))
-	for k, j := range w.near[i] {
-		out[k] = w.list[j]
-	}
-	return out
+	return w.near[i]
 }
 
 func (w *Words) buildNear() {

@@ -142,116 +142,9 @@ func TestLayoutCost(t *testing.T) {
 	}
 }
 
-func resolvesTo(ix *Index, form string, want Entry) bool {
-	got := ix.Resolve(form)
-	return len(got) == 1 && got[0].ID == want.ID && got[0].Machine == want.Machine
-}
-
-func TestShowResolvesBack(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
-	ix := NewIndex(Config{Machine: "fw"})
-	now := t0
-	var live []Entry
-	for step := range 3000 {
-		now = now.Add(time.Minute)
-		switch {
-		case len(live) > 0 && r.IntN(3) == 0:
-			i := r.IntN(len(live))
-			if err := ix.Remove(Ref{live[i].Machine, live[i].ID}, now); err != nil {
-				t.Fatal(err)
-			}
-			live = append(live[:i], live[i+1:]...)
-		case len(live) > 0 && r.IntN(5) == 0:
-			i := r.IntN(len(live))
-			name := []string{"shell", "work", "build"}[r.IntN(3)]
-			if err := ix.Rename(Ref{live[i].Machine, live[i].ID}, name); err != nil {
-				t.Fatal(err)
-			}
-			live[i].Name = name
-		case r.IntN(8) == 0:
-			e := Entry{Machine: "box", ID: encodeID(r.Uint32() & (1<<25 - 1))}
-			if !ValidID(e.ID) {
-				continue
-			}
-			if err := ix.Add(e); err != nil {
-				continue
-			}
-			got, _ := ix.Get(Ref{e.Machine, e.ID})
-			live = append(live, got)
-		default:
-			e, err := ix.New(now, r)
-			if err != nil {
-				t.Fatal(err)
-			}
-			live = append(live, e)
-		}
-		if step%50 != 0 {
-			continue
-		}
-		for _, e := range live {
-			s, ok := ix.Show(Ref{e.Machine, e.ID})
-			if !ok {
-				t.Fatalf("%s:%s not shown", e.Machine, e.ID)
-			}
-			if !resolvesTo(ix, Format(s), e) {
-				t.Fatalf("step %d: %q resolves to %v, not %s:%s", step, Format(s), ix.Resolve(Format(s)), e.Machine, e.ID)
-			}
-			if s.Prefix != "" && s.Machine == "" && !resolvesTo(ix, s.Prefix, e) {
-				t.Fatalf("step %d: prefix %q alone resolves to %v, not %s", step, s.Prefix, ix.Resolve(s.Prefix), e.ID)
-			}
-			if !resolvesTo(ix, e.Machine+":"+e.ID, e) {
-				t.Fatalf("full id %s:%s doesn't resolve", e.Machine, e.ID)
-			}
-		}
-	}
-}
-
-func TestShowForms(t *testing.T) {
-	ix := NewIndex(Config{Machine: "fw"})
-	a := Entry{ID: "k4kfs", Name: "amber"}
-	b := Entry{ID: "m7dhq", Name: "cedar"}
-	for _, e := range []Entry{a, b} {
-		if err := ix.Add(e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	show := func(e Entry, m string) string {
-		s, _ := ix.Show(Ref{m, e.ID})
-		return Format(s)
-	}
-	if got := show(a, ""); got != "amber" {
-		t.Errorf("unique name shows %q", got)
-	}
-	if err := ix.Rename(Ref{ID: b.ID}, "amber"); err != nil {
-		t.Fatal(err)
-	}
-	if got := show(a, ""); got != "amber k" {
-		t.Errorf("shared name shows %q, want amber k", got)
-	}
-	if got := ix.Resolve("amber"); len(got) != 2 {
-		t.Errorf("amber should be ambiguous, got %v", got)
-	}
-	if got := ix.Resolve("amb"); len(got) != 2 {
-		t.Errorf("amb should be ambiguous, got %v", got)
-	}
-	// Another machine brings the same id.
-	if err := ix.Add(Entry{Machine: "box", ID: a.ID, Name: "amber"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := show(a, "fw"); got != "fw:amber k" {
-		t.Errorf("a duplicated id shows %q, want fw:amber k", got)
-	}
-	if got := show(a, "box"); got != "box:amber" {
-		t.Errorf("a duplicated id shows %q, want box:amber", got)
-	}
-	if ix.Rename(Ref{ID: a.ID}, "k4kf0") == nil {
-		t.Error("an id-shaped name was accepted")
-	}
-}
-
 func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
-	ix := NewIndex(Config{Machine: "fw"})
+	ix := NewIndex(Config{})
 	words := map[string]bool{}
 	var made []Entry
 	for range 200 {
@@ -266,7 +159,7 @@ func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 		made = append(made, e)
 	}
 	for _, e := range made[:50] {
-		if err := ix.Remove(Ref{ID: e.ID}, t0.Add(time.Hour)); err != nil {
+		if err := ix.Remove(e.ID, t0.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -285,7 +178,7 @@ func TestNewPrefersFreeWordsAndAvoidsFreed(t *testing.T) {
 	}
 	shownAlone := 0
 	for _, e := range ix.Entries() {
-		if s, _ := ix.Show(Ref{e.Machine, e.ID}); s.Prefix == "" && s.Machine == "" {
+		if s, _ := ix.Show(e.ID); s.Prefix == "" {
 			shownAlone++
 		}
 	}
@@ -341,7 +234,7 @@ func TestNewScoresAfterLead(t *testing.T) {
 	firsts := func(lead string) map[byte]int {
 		out := map[byte]int{}
 		for seed := range uint64(200) {
-			ix := NewIndex(Config{Machine: "m", Lead: lead})
+			ix := NewIndex(Config{Lead: lead})
 			e, err := ix.New(now, rand.New(rand.NewPCG(seed, 1)))
 			if err != nil {
 				t.Fatal(err)
@@ -358,5 +251,139 @@ func TestNewScoresAfterLead(t *testing.T) {
 		if got[byte(c)] > 0 {
 			t.Errorf("lead t: %d new ids start %q, the same finger as t: %v", got[byte(c)], c, got)
 		}
+	}
+}
+
+func TestShowForms(t *testing.T) {
+	ix := NewIndex(Config{})
+	a := Entry{ID: "k4kfs", Name: "amber"}
+	b := Entry{ID: "m7dhq", Name: "cedar"}
+	for _, e := range []Entry{a, b} {
+		if err := ix.Add(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show := func(id string) string {
+		s, _ := ix.Show(id)
+		return Format(s)
+	}
+	if got := show(a.ID); got != "amber" {
+		t.Errorf("unique name shows %q", got)
+	}
+	if err := ix.Rename(b.ID, "amber"); err != nil {
+		t.Fatal(err)
+	}
+	if got := show(a.ID); got != "amber k" {
+		t.Errorf("shared name shows %q, want amber k", got)
+	}
+	if got := ix.Resolve("amber"); len(got) != 2 {
+		t.Errorf("amber should be ambiguous, got %v", got)
+	}
+	if got := ix.Resolve("amb"); len(got) != 2 {
+		t.Errorf("amb should be ambiguous, got %v", got)
+	}
+	if got := ix.Resolve("east:amber"); got != nil {
+		t.Errorf("an index alone has no labels, got %v", got)
+	}
+	if ix.Rename(a.ID, "k4kf0") == nil {
+		t.Error("an id-shaped name was accepted")
+	}
+	if ix.Add(Entry{ID: a.ID}) == nil {
+		t.Error("an id was added twice")
+	}
+}
+
+func TestValidName(t *testing.T) {
+	for _, tc := range []struct {
+		s  string
+		ok bool
+	}{
+		{"build", true},
+		{"Build-2", true},
+		{"ёлка", true},
+		{"", false},
+		{"a b", false},
+		{"a\u00a0b", false},
+		{"a\x00b", false},
+		{"a\vb", false},
+		{"east:a", false},
+		{"jk3mz", false},
+		{"JK3MZ", false},
+		{"\xff", false},
+		{strings.Repeat("a", 64), true},
+		{strings.Repeat("a", 65), false},
+	} {
+		if got := ValidName(tc.s); got != tc.ok {
+			t.Errorf("ValidName(%q) = %v", tc.s, got)
+		}
+	}
+	if !ValidLabel("jk3mz") || ValidLabel("a:b") || ValidLabel("") {
+		t.Error("ValidLabel: an id-shaped label is fine; ':' and empty are not")
+	}
+}
+
+func TestForIDRefusesNonIDs(t *testing.T) {
+	for _, s := range []string{"", "ab", "jkxmz", "JK3MZ", "jk3mzz"} {
+		if w := Words1.ForID(s); w != "" {
+			t.Errorf("ForID(%q) = %q", s, w)
+		}
+	}
+	ix := NewIndex(Config{})
+	if _, ok := ix.DefaultName("ab"); ok {
+		t.Error("DefaultName accepted ab")
+	}
+	if w, ok := ix.DefaultName("a4m10"); !ok || w != "amber" {
+		t.Errorf("DefaultName(a4m10) = %q, %v", w, ok)
+	}
+}
+
+func TestOrdered(t *testing.T) {
+	ix := NewIndex(Config{})
+	for _, id := range []string{"k8pyf", "a4m10", "d3wj1"} {
+		if err := ix.Add(Entry{ID: id, Name: "same"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	join := func(es []Entry) string {
+		var parts []string
+		for _, e := range es {
+			parts = append(parts, e.ID)
+		}
+		return strings.Join(parts, " ")
+	}
+	const want = "a4m10 d3wj1 k8pyf"
+	for range 5 {
+		if got := join(ix.Resolve("same")); got != want {
+			t.Fatalf("Resolve: %s, want %s", got, want)
+		}
+		if got := join(ix.Entries()); got != want {
+			t.Fatalf("Entries: %s, want %s", got, want)
+		}
+	}
+	for _, e := range ix.Entries() {
+		if err := ix.Remove(e.ID, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for _, f := range ix.Freed() {
+		got = append(got, f.Name+"/"+f.Prefix)
+	}
+	// The last one left, alone, is shown with no prefix.
+	if strings.Join(got, " ") != "same/ /a /d" {
+		t.Errorf("Freed: %v", got)
+	}
+}
+
+// TestFreedPastRememberIsNeverFreed: a record older than Remember ranks
+// as a word never used, whether or not it has been pruned yet.
+func TestFreedPastRememberIsNeverFreed(t *testing.T) {
+	ix := NewIndex(Config{Remember: 30 * 24 * time.Hour})
+	cfg := ix.cfg
+	f := field{t: &ix.t, freed: []*freedSet{&ix.freed}}
+	ix.AddFreed(Freed{Name: "amber", At: t0})
+	c := score(&cfg, f, "a4m10", t0.Add(400*24*time.Hour))
+	if never := windows(&cfg, cfg.Remember); c.nameAge != never {
+		t.Errorf("nameAge %d, want never (%d)", c.nameAge, never)
 	}
 }

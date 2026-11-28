@@ -1,56 +1,171 @@
 # mnemo
 
-Short ids and names people can remember.
+Short ids and names people can remember, for Go programs.
 
-mnemo hands out ids like `jk3mz` (5 Crockford base32 characters with a
-digit) together with a word like `amber`. It shows each one in the fewest
-characters that still pick it out: `amber` when the word is unique,
-`amber jk` when it is shared, `fw:amber` when two machines handed out the
-same id. Every shown form, and any unique prefix of a name or an id, reads
-back.
+mnemo hands out an id like `kjk5q` together with a word like `novelist`.
+It shows each one in the fewest characters that still pick it out, and reads
+any of those shorter forms back:
 
-```go
-ix := mnemo.NewIndex(mnemo.Config{Machine: "fw"})
-e, _ := ix.New(now, rng)                      // {fw jk3mz amber}
-s, _ := ix.Show(mnemo.Ref{ID: e.ID})          // mnemo.Format(s) == "amber"
-ix.Resolve("amb")                             // [{fw jk3mz amber}]
-ix.Remove(mnemo.Ref{ID: e.ID}, now)
+| when | shown |
+|---|---|
+| the word is unique | `amber` |
+| two resources share the word | `amber a4` and `amber a9` |
+| two spaces handed out the same id | `east:tiger` |
+
+```
+go get neuroplast.io/mnemo
 ```
 
-- **An index is one namespace.** A program with several kinds of resource
-  keeps an index per kind, and adds and strips any kind marker itself.
-- **Ids are assigned whole and never grow.** They're recycled once nothing
-  holds them.
-- **Names are words, assigned whole.** The default word comes from the id's
-  last three characters, so every id has one; a program stores the name and
-  may rename it.
-- **Only the display shortens,** and only as far as the index allows.
-- **The generator steers among random candidates.** In order of rank, it
-  prefers:
-  1. nothing freed recently;
-  2. an unused word;
-  3. a word no live word could be taken for (same first three letters, or
-     within 2 edits);
-  4. the oldest freed;
-  5. no shown form made longer;
-  6. a short prefix;
-  7. a prefix with cheap keys on QWERTY, Colemak or Dvorak, scored as
-     typed after `Config.Lead` (a kind letter, say) when the program
-     sets one.
+```go
+ix := mnemo.NewIndex(mnemo.Config{})
+rng := rand.New(rand.NewPCG(1, 1))
 
-  Ties are picked at random, so machines out of touch still draw apart.
-- **No files, no clock, no store.** The program passes time and randomness
-  in and keeps its ids and names itself.
+e, err := ix.New(now, rng)
+if err != nil {
+	panic(err)
+}
+fmt.Println(e.ID, e.Name)
+fmt.Println(show(ix, e.ID))
+fmt.Println(ix.Resolve(e.Name[:2]))
+// Output:
+// kjk5q novelist
+// novelist
+// [{kjk5q novelist}]
+```
 
-`cmd/mnemo-sim` measures it (shown length, stability, stale handles,
-refusals, clashes, typing cost, kept entropy) against random ids and
-counters.
-`cmd/mnemo-strike` is a typing game on the handles, for a hotty terminal
-(its own module, on hotty-surf): aliens fall, each a resource of an index,
-labelled with its name or its id, and you shoot one by typing the
-highlighted part: the shortest input that picks it out.
-`cmd/mnemo-words` builds the word list from published word norms:
-2,048 concrete, well-known, common English lemmas of 4 to 8 letters, each at
-least 2 edits from every other and none sounding alike.
+`show` is `mnemo.Format` of `Index.Show`. This and the other examples are
+in [`example_test.go`](example_test.go) and on
+[pkg.go.dev](https://pkg.go.dev/neuroplast.io/mnemo).
 
-Apache-2.0; the sources of the word list are credited in NOTICE.
+## The model
+
+- **An id is 5 characters** of lowercase Crockford base32 (no `i l o u`)
+  with at least one digit, so it never reads as a word: 28,400,800 ids. It is
+  assigned whole, never grows, and is free again once the program removes
+  it.
+- **A name is one word, assigned with the id.** The default word comes from
+  the id's last three characters, so every id has one, even an id from
+  another space with no record attached. The program stores the name, and
+  a person may rename it. Names needn't be unique.
+- **An index is one space:** ids are unique in it. Kinds of resource are the
+  program's: an id carries none, and the program picks which entries a
+  command reads against.
+- **Only the display shortens,** and only as far as the entries allow: the
+  name alone, then the shortest id prefix that no other id shares, then the
+  space's label for a true collision. The prefix alone also reads back.
+- **Input is read without case:** a name, a unique prefix of a name, an id, a
+  unique prefix of an id, or any shown form, after `label:` if needed. An
+  exact match wins over a prefix. More than one match is ambiguous: the
+  program refuses it and shows each match's form, and never guesses.
+
+## Spaces
+
+A program that also knows other spaces, other machines' ids say, keeps an
+`Index` for each and puts them in a `Join` under labels it picks. Here
+`east` and `west` each hold an `amber`:
+
+```go
+east, west := mnemo.NewIndex(mnemo.Config{}), mnemo.NewIndex(mnemo.Config{})
+if err := east.Add(mnemo.Entry{ID: "a4m10"}); err != nil { // amber
+	panic(err)
+}
+if err := west.Add(mnemo.Entry{ID: "a9t10"}); err != nil { // amber too
+	panic(err)
+}
+all := mnemo.NewJoin()
+if err := all.Add("east", east); err != nil {
+	panic(err)
+}
+s, _ := all.Show("east", "a4m10")
+fmt.Println(mnemo.Format(s))
+
+if err := all.Add("west", west); err != nil {
+	panic(err)
+}
+for _, m := range all.Resolve("amber") {
+	s, _ := all.Show(m.Space, m.Entry.ID)
+	fmt.Println(m.Space, mnemo.Format(s))
+}
+
+// west leaves: east's amber is alone again.
+if err := all.Remove("west"); err != nil {
+	panic(err)
+}
+s, _ = all.Show("east", "a4m10")
+fmt.Println(mnemo.Format(s))
+// Output:
+// amber
+// east amber a4
+// west amber a9
+// amber
+```
+
+`all.New("east", now, rng)` hands out an id in east whose word no space
+uses. The join keeps its own tally of every space's ids and names. A space is
+merged in when it joins and taken out when it leaves, and each index tells
+its joins of every change as it happens, so nothing is rebuilt. Indexes and
+joins are safe for concurrent use.
+
+## The generator
+
+`New` doesn't build ids. It draws 64 random candidates and ranks them,
+preferring in order:
+
+1. a word not freed within the hazard window (7 days), so that a stale
+   handle reaches nothing rather than a new resource;
+2. an unused word;
+3. a word no live word could be taken for: none shares its first three
+   letters or is within 2 edits;
+4. the word freed longest ago;
+5. no existing shown form made longer;
+6. no id prefix freed within the window, then the one freed longest ago;
+7. the shortest shown prefix;
+8. a prefix cheap to type on the configured layout (QWERTY, Colemak or
+   Dvorak), within 15% of the cheapest, scored as typed after `Config.Lead`
+   when the program sets one.
+
+Through a join, every space counts. It picks at random among what is left,
+so two programs out of touch, with the same entries, still draw different
+ids.
+
+## What the program keeps
+
+mnemo keeps no files, reads no clock, starts no goroutine and owns no store.
+The program passes `now` and a `*rand.Rand` in, and saves three things:
+
+- each resource's `Entry`, its id and name, and which space it is in;
+- the `Freed` records from `Index.Freed()`, so a restart doesn't hand a
+  recently freed word out again;
+- its own configuration, the same on every start.
+
+On start it gives them back with `Index.Add` and `Index.AddFreed`.
+
+## The word list
+
+`Words1` is 2,048 concrete, well-known, common English words of 4 to 8
+letters. Each is at least 2 edits from every other, none sounds like
+another, and none is offensive or a word programs reserve. A list's order is
+its format, so a released list never changes: a new one is a new version.
+`cmd/mnemo-words` builds it from published word norms; NOTICE names them.
+
+## Tools
+
+- `cmd/mnemo-sim` replays workloads through the generator and reports shown
+  length, stability, stale handles, refusals, clashes, typing cost and kept
+  entropy, against random ids and counters: `make sim`.
+- `cmd/mnemo-words` builds the word list: `make words NORMS=<dir>`.
+- `cmd/mnemo-strike`, in its own module, is a typing game on the handles for
+  a [hotty](https://github.com/neuroplastio/hotty) terminal, built on
+  [hotty-surf](https://github.com/neuroplastio/hotty-surf). Aliens fall,
+  each a resource of an index, and you shoot one by typing the highlighted
+  part, the shortest input that picks it out. Run it with `go run .` in its
+  directory.
+
+## Status
+
+v0: the API may still change, with the minor version raised for a break.
+The gate is `mise exec -- make check`.
+
+## Licence
+
+Apache-2.0. The sources of the word list are credited in NOTICE.

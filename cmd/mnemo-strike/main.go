@@ -5,7 +5,7 @@
 //   - names: the alien's name, or its shortest unambiguous form ("amber k");
 //     type enough of it and press enter, as a command reads a handle.
 //
-//   - ids: the id as plx spells it ("pk3mzq"); type the kind letter and the
+//   - ids: the id after a kind letter ("pk3mzq"); type the kind letter and the
 //     start no other alien of the kind shares, and it fires by itself.
 //
 // Esc pauses. Sound plays on the machine the game runs on, through the

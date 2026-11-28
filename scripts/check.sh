@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# mnemo's gate: gofmt, vet and test.
+# mnemo's gate: gofmt, vet and test, of the library and its tools; the
+# join's concurrency test under the race detector; and vet of
+# cmd/mnemo-strike, its own module.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 GO=${GO:-go}
@@ -17,3 +19,9 @@ echo "== vet"
 
 echo "== test"
 "$GO" test ./...
+
+echo "== race"
+"$GO" test -race -run 'TestJoinConcurrent' -count 1 .
+
+echo "== mnemo-strike"
+"$GO" -C cmd/mnemo-strike vet ./...
