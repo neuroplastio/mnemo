@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/a-h/templ v0.3.1118
-	neuroplast.io/hotty-surf v0.8.0
+	neuroplast.io/hotty-surf v0.8.1-0.20261128163645-6b155e037001
 	neuroplast.io/mnemo v0.0.0
 )
 

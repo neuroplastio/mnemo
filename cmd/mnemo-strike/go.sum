@@ -52,7 +52,7 @@ neuroplast.io/hotty-go/hottyterm v0.9.0 h1:yG/QL6bnJ9FwpeKexq77qWHa/UOSsKq2o2qdJ
 neuroplast.io/hotty-go/hottyterm v0.9.0/go.mod h1:NHgwjdOpDjNzEaPIqDTJpeKUbBb88P54IorKX1QECdI=
 neuroplast.io/hotty-go/hottytest v0.9.0 h1:VrS+re1Ma5qhRwF0FCF0X2qf7E0HzuBRmQ9gFu3Op0g=
 neuroplast.io/hotty-go/hottytest v0.9.0/go.mod h1:5uKhtlM9OFDjcNJOp6QRA4icnRbaLIwO6x57yci1DT4=
-neuroplast.io/hotty-surf v0.8.0 h1:+LpfKBLjPEEtZ7paQ0IFUlO2v5biCOT33SO3j8eo2Gk=
-neuroplast.io/hotty-surf v0.8.0/go.mod h1:zR5trvD/EJRvDJDvWZ56a7bHJAHPavUjDoI3UWPvH/Y=
+neuroplast.io/hotty-surf v0.8.1-0.20261128163645-6b155e037001 h1:7Mk4qTMLZlIm05z26AGTTsLf1BnaxBr0hBAK/j1skQ4=
+neuroplast.io/hotty-surf v0.8.1-0.20261128163645-6b155e037001/go.mod h1:zR5trvD/EJRvDJDvWZ56a7bHJAHPavUjDoI3UWPvH/Y=
 neuroplast.io/myelin/myelinkey v0.2.0 h1:RE+jhCWkbMoqIWxga2QaDODUU9RxD9nzxCmxTsFHQWI=
 neuroplast.io/myelin/myelinkey v0.2.0/go.mod h1:PWXpdoPkJBOoZUsngEvtMu8n+qTfiDxVXuhWY5lxGD4=
