@@ -48,6 +48,7 @@ func main() {
 	s := surf.New("mnemo-strike", Page(g), css)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	g.quit = cancel
 	go func() {
 		t := time.NewTicker(100 * time.Millisecond)
 		defer t.Stop()

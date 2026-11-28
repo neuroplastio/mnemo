@@ -93,6 +93,8 @@ type Game struct {
 	pausedAt                        time.Time
 	pausedFor                       time.Duration
 	sfx                             *sound
+	Sel                             int    // the pause menu's selected item
+	quit                            func() // ends the app
 	Muted                           bool
 
 	bot      bool
@@ -356,10 +358,17 @@ func isKind(s string) bool {
 func (g *Game) key(k string) {
 	if !g.Started {
 		switch k {
+		case "up", "down":
+			g.Mode = map[string]string{Names: IDs, IDs: Names}[g.Mode]
+			g.sfx.play("keyclick")
+			return
 		case "1":
 			g.Mode = Names
 		case "2":
 			g.Mode = IDs
+		case "enter", "space":
+		default:
+			return
 		}
 		g.Started = true
 		g.reset()
@@ -383,26 +392,23 @@ func (g *Game) key(k string) {
 	}
 	if g.Paused {
 		switch k {
-		case "escape", "enter", "space":
-			g.pause(false)
-		case "m":
-			g.Muted = g.sfx.toggle()
-			g.sfx.play("mute")
-		case "r", "1", "2":
-			switch k {
-			case "1":
-				g.Mode = Names
-			case "2":
-				g.Mode = IDs
-			}
-			g.pausedFor += g.wall().Sub(g.pausedAt)
-			g.Paused = false
-			g.reset()
-			g.sfx.play("start")
+		case "up":
+			g.Sel = (g.Sel + len(pauseMenu) - 1) % len(pauseMenu)
+			g.sfx.play("keyclick")
+		case "down":
+			g.Sel = (g.Sel + 1) % len(pauseMenu)
+			g.sfx.play("keyclick")
+		case "enter", "space":
+			g.menu(pauseMenu[g.Sel].Key)
+		case "escape":
+			g.menu("esc")
+		default:
+			g.menu(k)
 		}
 		return
 	}
 	if k == "escape" {
+		g.Sel = 0
 		g.pause(true)
 		return
 	}
@@ -424,6 +430,42 @@ func (g *Game) key(k string) {
 	case len(k) == 1 && len(g.Input) < 24:
 		g.Input += k
 		g.sfx.play("keyclick")
+	}
+}
+
+// pauseMenu is the pause menu's items, each with its key.
+var pauseMenu = []struct{ Key, Label string }{
+	{"esc", "go on"},
+	{"r", "restart"},
+	{"1", "new game: names"},
+	{"2", "new game: plx ids"},
+	{"m", "sound"},
+	{"ctrl+q", "quit"},
+}
+
+// menu runs the pause menu's item for key k.
+func (g *Game) menu(k string) {
+	switch k {
+	case "esc":
+		g.pause(false)
+	case "m":
+		g.Muted = g.sfx.toggle()
+		g.sfx.play("mute")
+	case "ctrl+q":
+		if g.quit != nil {
+			g.quit()
+		}
+	case "r", "1", "2":
+		switch k {
+		case "1":
+			g.Mode = Names
+		case "2":
+			g.Mode = IDs
+		}
+		g.pausedFor += g.wall().Sub(g.pausedAt)
+		g.Paused = false
+		g.reset()
+		g.sfx.play("start")
 	}
 }
 

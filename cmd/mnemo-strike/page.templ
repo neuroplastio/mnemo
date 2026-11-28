@@ -51,20 +51,18 @@ templ Page(g *Game) {
 						<div class={ "mode", templ.KV("on", g.Mode == Names) }><b>1</b> names · type the start of <b>amb</b>er, then enter</div>
 						<div class={ "mode", templ.KV("on", g.Mode == IDs) }><b>2</b> plx ids · type <b>pk</b>3mzq, it fires by itself</div>
 					</div>
-					<div class="dim">1 or 2 to start · esc pauses · ctrl+q to quit</div>
+					<div class="dim">↑↓ choose · enter to start · esc pauses · ctrl+q to quit</div>
 				</div>
 			}
 			if g.Paused {
 				<div id="paused" class="over">
 					<div class="big">paused</div>
 					<div class="menu">
-						<div><b>esc</b> go on</div>
-						<div><b>r</b> restart</div>
-						<div class={ templ.KV("on", g.Mode == Names) }><b>1</b> new game: names</div>
-						<div class={ templ.KV("on", g.Mode == IDs) }><b>2</b> new game: plx ids</div>
-						<div><b>m</b> sound { soundState(g) }</div>
-						<div><b>ctrl+q</b> quit</div>
+						for i, it := range pauseMenu {
+							<div class={ templ.KV("on", i == g.Sel) }><b>{ it.Key }</b> { it.Label } <span class="note">{ g.menuNote(it.Key) }</span></div>
+						}
 					</div>
+					<div class="dim">↑↓ choose · enter</div>
 				</div>
 			}
 			if g.Over {

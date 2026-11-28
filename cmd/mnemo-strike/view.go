@@ -128,7 +128,7 @@ var keyNames = func() []string {
 	for c := '0'; c <= '9'; c++ {
 		ks = append(ks, string(c))
 	}
-	return append(ks, "space", "backspace", "enter", "escape", "mod+w", "mod+u")
+	return append(ks, "space", "backspace", "enter", "escape", "up", "down", "mod+w", "mod+u")
 }()
 
 func (g *Game) bindings() []surfui.KeyBinding {
@@ -147,4 +147,16 @@ func soundState(g *Game) string {
 		return "off"
 	}
 	return "on"
+}
+
+// menuNote is what a pause menu item says beside its label: the sound's
+// state, or that a mode is the one being played.
+func (g *Game) menuNote(key string) string {
+	switch {
+	case key == "m":
+		return soundState(g)
+	case key == "1" && g.Mode == Names, key == "2" && g.Mode == IDs:
+		return "· playing"
+	}
+	return ""
 }

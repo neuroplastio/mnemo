@@ -80,3 +80,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .menu div { padding: 3px 14px; border-radius: 6px; }
 .menu b { display: inline-block; min-width: 4.5em; color: #ffd76a; }
 .menu .on { color: #e6ebff; background: #1b2a6b; }
+.menu .note { color: #6f7aa0; }
+.over .dim { margin-top: 10px; }
