@@ -48,3 +48,20 @@ for a string that isn't an id, where it had indexed past a short one.
 A freed record older than `Config.Remember` ranks as a word or prefix never
 freed, whether or not it has been pruned yet. Before, one past Remember but
 not yet pruned ranked as freed longest ago, above a word never used.
+
+## D6, 2026-11-28: Words1 is built from openly licensed dictionaries
+
+The maintainer: "build our own list from open dicts". The word norms the
+first list was selected with state no licence, so `Words1` is rebuilt, by
+rule and with nothing picked by hand, from three openly licensed sources
+pinned in `words/sources`. SCOWLv2 says which words are common noun lemmas
+and how common each is. Open English WordNet says which are concrete: one
+of the first two noun senses is a physical thing (artifact, animal, food,
+plant, natural object, substance, body, place), not a person or a
+phenomenon, and the word has no more verb or adjective senses than noun
+ones. The CMU Pronouncing Dictionary says how each sounds. Candidates are
+taken commonest first, each at least 2 edits from every word taken,
+sounding like none and starting like none in four letters. What a rule
+let through that a resource shouldn't be called went to the blocklist,
+the reserved list or the tech list. BIP-39's list was tried first and
+dropped: 589 of its pairs are one edit apart.

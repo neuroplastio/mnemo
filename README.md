@@ -2,7 +2,7 @@
 
 Short ids and names people can remember, for Go programs.
 
-mnemo hands out an id like `kjk5q` together with a word like `novelist`.
+mnemo hands out an id like `kjk5q` together with a word like `museum`.
 It shows each one in the fewest characters that still pick it out, and reads
 any of those shorter forms back:
 
@@ -10,7 +10,7 @@ any of those shorter forms back:
 |---|---|
 | the word is unique | `amber` |
 | two resources share the word | `amber a4` and `amber a9` |
-| two spaces handed out the same id | `east:tiger` |
+| two spaces handed out the same id | `east:lion` |
 
 ```
 go get neuroplast.io/mnemo
@@ -28,9 +28,9 @@ fmt.Println(e.ID, e.Name)
 fmt.Println(show(ix, e.ID))
 fmt.Println(ix.Resolve(e.Name[:2]))
 // Output:
-// kjk5q novelist
-// novelist
-// [{kjk5q novelist}]
+// kjk5q museum
+// museum
+// [{kjk5q museum}]
 ```
 
 `show` is `mnemo.Format` of `Index.Show`. This and the other examples are
@@ -66,17 +66,17 @@ A program that also knows other spaces, other machines' ids say, keeps an
 
 ```go
 east, west := mnemo.NewIndex(mnemo.Config{}), mnemo.NewIndex(mnemo.Config{})
-if err := east.Add(mnemo.Entry{ID: "a4m10"}); err != nil { // amber
+if err := east.Add(mnemo.Entry{ID: "a4m17"}); err != nil { // amber
 	panic(err)
 }
-if err := west.Add(mnemo.Entry{ID: "a9t10"}); err != nil { // amber too
+if err := west.Add(mnemo.Entry{ID: "a9t17"}); err != nil { // amber too
 	panic(err)
 }
 all := mnemo.NewJoin()
 if err := all.Add("east", east); err != nil {
 	panic(err)
 }
-s, _ := all.Show("east", "a4m10")
+s, _ := all.Show("east", "a4m17")
 fmt.Println(mnemo.Format(s))
 
 if err := all.Add("west", west); err != nil {
@@ -91,7 +91,7 @@ for _, m := range all.Resolve("amber") {
 if err := all.Remove("west"); err != nil {
 	panic(err)
 }
-s, _ = all.Show("east", "a4m10")
+s, _ = all.Show("east", "a4m17")
 fmt.Println(mnemo.Format(s))
 // Output:
 // amber
@@ -143,18 +143,25 @@ On start it gives them back with `Index.Add` and `Index.AddFreed`.
 
 ## The word list
 
-`Words1` is 2,048 concrete, well-known, common English words of 4 to 8
-letters. Each is at least 2 edits from every other, none sounds like
-another, and none is offensive or a word programs reserve. A list's order is
-its format, so a released list never changes: a new one is a new version.
-`cmd/mnemo-words` builds it from published word norms; NOTICE names them.
+`Words1` is 2,048 concrete, common English nouns of 4 to 8 letters. Each is
+at least 2 edits from every other, none sounds like another, no two start
+with the same four letters, and none is offensive, a tech term or a word
+programs reserve. A list's order is its format, so a released list never
+changes: a new one is a new version.
+
+`cmd/mnemo-words` builds it, by rule, from three openly licensed sources
+pinned in [`words/sources`](words/sources): SCOWL for which words are common
+nouns, Open English WordNet for which are concrete, and the CMU Pronouncing
+Dictionary for how they sound. It takes the commonest first. NOTICE credits
+them.
 
 ## Tools
 
 - `cmd/mnemo-sim` replays workloads through the generator and reports shown
   length, stability, stale handles, refusals, clashes, typing cost and kept
   entropy, against random ids and counters: `make sim`.
-- `cmd/mnemo-words` builds the word list: `make words NORMS=<dir>`.
+- `cmd/mnemo-words` builds the word list: `make words SRC=<dir>` fetches
+  its sources into a directory and builds.
 - `cmd/mnemo-strike`, in its own module, is a typing game on the handles for
   a [hotty](https://github.com/neuroplastio/hotty) terminal, built on
   [hotty-surf](https://github.com/neuroplastio/hotty-surf). Aliens fall,

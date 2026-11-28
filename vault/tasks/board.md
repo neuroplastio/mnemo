@@ -4,9 +4,8 @@
 
 - **v0.1.0, public.** The cleanup is done; the repository, the tag and the
   release wait for the maintainer's own review.
-- **The norms' licence.** The concreteness and prevalence norms state no
-  licence where they're published. Only the selected words are committed,
-  none of the data; whether that is enough is the maintainer's judgement.
+- **Words1 from open dictionaries (D6).** Built on a branch, for the
+  maintainer's review before v0.1.0; the tech list is theirs to edit.
 
 ## Not mnemo's to settle
 

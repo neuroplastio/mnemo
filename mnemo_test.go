@@ -91,7 +91,15 @@ func TestWords1(t *testing.T) {
 		t.Fatalf("Words1 has %d words", len(list))
 	}
 	block, reserved := readList(t, "words/blocklist.txt"), readList(t, "words/reserved.txt")
+	for w := range readList(t, "words/tech.txt") {
+		block[w] = true
+	}
+	starts := map[string]string{}
 	for i, w := range list {
+		if o, ok := starts[w[:4]]; ok {
+			t.Errorf("%q and %q start alike", o, w)
+		}
+		starts[w[:4]] = w
 		if len(w) < 4 || len(w) > 8 {
 			t.Errorf("%q is not 4–8 letters", w)
 		}
@@ -332,14 +340,14 @@ func TestForIDRefusesNonIDs(t *testing.T) {
 	if _, ok := ix.DefaultName("ab"); ok {
 		t.Error("DefaultName accepted ab")
 	}
-	if w, ok := ix.DefaultName("a4m10"); !ok || w != "amber" {
-		t.Errorf("DefaultName(a4m10) = %q, %v", w, ok)
+	if w, ok := ix.DefaultName("a4m17"); !ok || w != "amber" {
+		t.Errorf("DefaultName(a4m17) = %q, %v", w, ok)
 	}
 }
 
 func TestOrdered(t *testing.T) {
 	ix := NewIndex(Config{})
-	for _, id := range []string{"k8pyf", "a4m10", "d3wj1"} {
+	for _, id := range []string{"k8pz1", "a4m17", "d3wf1"} {
 		if err := ix.Add(Entry{ID: id, Name: "same"}); err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +359,7 @@ func TestOrdered(t *testing.T) {
 		}
 		return strings.Join(parts, " ")
 	}
-	const want = "a4m10 d3wj1 k8pyf"
+	const want = "a4m17 d3wf1 k8pz1"
 	for range 5 {
 		if got := join(ix.Resolve("same")); got != want {
 			t.Fatalf("Resolve: %s, want %s", got, want)
@@ -382,7 +390,7 @@ func TestFreedPastRememberIsNeverFreed(t *testing.T) {
 	cfg := ix.cfg
 	f := field{t: &ix.t, freed: []*freedSet{&ix.freed}}
 	ix.AddFreed(Freed{Name: "amber", At: t0})
-	c := score(&cfg, f, [IDLen]byte([]byte("a4m10")), t0.Add(400*24*time.Hour))
+	c := score(&cfg, f, [IDLen]byte([]byte("a4m17")), t0.Add(400*24*time.Hour))
 	if never := windows(&cfg, cfg.Remember); c.nameAge != never {
 		t.Errorf("nameAge %d, want never (%d)", c.nameAge, never)
 	}

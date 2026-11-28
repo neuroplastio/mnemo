@@ -24,9 +24,10 @@ type Words struct {
 	near     [][]int32
 }
 
-// Words1 is the first list: 2,048 concrete, common English words of 4 to 8
-// letters, each at least 2 edits from every other and none sounding like
-// another. cmd/mnemo-words builds it; NOTICE names its sources.
+// Words1 is the first list: 2,048 concrete, common English nouns of 4 to 8
+// letters, each at least 2 edits from every other, none sounding like
+// another, and no two starting with the same four letters. cmd/mnemo-words
+// builds it from openly licensed dictionaries; NOTICE names them.
 var Words1 = mustWords("1", strings.Fields(words1))
 
 func mustWords(version string, list []string) *Words {

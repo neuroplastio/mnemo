@@ -158,11 +158,11 @@ func TestJoinForms(t *testing.T) {
 		ix *Index
 		e  Entry
 	}{
-		{east, Entry{ID: "t6zsf"}},                // tiger
-		{west, Entry{ID: "t6zsf"}},                // the same id, out of touch
-		{north, Entry{ID: "t6zsf", Name: "kite"}}, // the same id, another name
-		{east, Entry{ID: "a4m10"}},                // amber
-		{west, Entry{ID: "a9t10"}},                // amber too
+		{east, Entry{ID: "t6z15"}},                // lion
+		{west, Entry{ID: "t6z15"}},                // the same id, out of touch
+		{north, Entry{ID: "t6z15", Name: "kite"}}, // the same id, another name
+		{east, Entry{ID: "a4m17"}},                // amber
+		{west, Entry{ID: "a9t17"}},                // amber too
 	} {
 		if err := e.ix.Add(e.e); err != nil {
 			t.Fatal(err)
@@ -175,17 +175,17 @@ func TestJoinForms(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct{ label, id, want string }{
-		{"east", "t6zsf", "east:tiger"},
-		{"west", "t6zsf", "west:tiger"},
-		{"north", "t6zsf", "kite"},
-		{"east", "a4m10", "amber a4"},
-		{"west", "a9t10", "amber a9"},
+		{"east", "t6z15", "east:lion"},
+		{"west", "t6z15", "west:lion"},
+		{"north", "t6z15", "kite"},
+		{"east", "a4m17", "amber a4"},
+		{"west", "a9t17", "amber a9"},
 	} {
 		if s, _ := j.Show(tc.label, tc.id); Format(s) != tc.want {
 			t.Errorf("%s:%s shows %q, want %q", tc.label, tc.id, Format(s), tc.want)
 		}
 	}
-	if got := j.Resolve("t6zsf"); len(got) != 3 {
+	if got := j.Resolve("t6z15"); len(got) != 3 {
 		t.Errorf("the bare id should match 3, got %v", got)
 	}
 	if got := j.Labels(); !slices.Equal(got, []string{"east", "north", "west"}) {
@@ -194,18 +194,18 @@ func TestJoinForms(t *testing.T) {
 	if j.Add("east", NewIndex(Config{})) == nil || j.Add("south", east) == nil || j.Add("a:b", NewIndex(Config{})) == nil {
 		t.Error("a taken label, a joined index or a bad label was accepted")
 	}
-	// north leaves: the bare tigers still clash, kite is gone.
+	// north leaves: the bare lions still clash, kite is gone.
 	if err := j.Remove("north"); err != nil {
 		t.Fatal(err)
 	}
 	if got := j.Resolve("kite"); got != nil {
 		t.Errorf("kite after north left: %v", got)
 	}
-	// west leaves: east's tiger and amber are alone again.
+	// west leaves: east's lion and amber are alone again.
 	if err := j.Remove("west"); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ id, want string }{{"t6zsf", "tiger"}, {"a4m10", "amber"}} {
+	for _, tc := range []struct{ id, want string }{{"t6z15", "lion"}, {"a4m17", "amber"}} {
 		if s, _ := j.Show("east", tc.id); Format(s) != tc.want {
 			t.Errorf("east:%s shows %q after west left, want %q", tc.id, Format(s), tc.want)
 		}
@@ -215,7 +215,7 @@ func TestJoinForms(t *testing.T) {
 	}
 	checkJoin(t, j)
 	// west carries on alone, and no longer tells the join.
-	if err := west.Rename("a9t10", "plum"); err != nil {
+	if err := west.Rename("a9t17", "plum"); err != nil {
 		t.Fatal(err)
 	}
 	if len(west.joins) != 0 {

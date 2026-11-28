@@ -32,9 +32,9 @@ func Example() {
 	fmt.Println(show(ix, e.ID))
 	fmt.Println(ix.Resolve(e.Name[:2]))
 	// Output:
-	// kjk5q novelist
-	// novelist
-	// [{kjk5q novelist}]
+	// kjk5q museum
+	// museum
+	// [{kjk5q museum}]
 }
 
 // Six new resources get six unused words, no two of them sharing their
@@ -52,12 +52,12 @@ func ExampleIndex_New() {
 		fmt.Println(e.ID, show(ix, e.ID))
 	}
 	// Output:
-	// fh30b live
-	// kqqz9 worker
-	// jk9hc sheriff
-	// d8skd snapshot
-	// ga7wv vendor
-	// hvns9 throttle
+	// fh30b ledger
+	// kqqz9 wrack
+	// d3e0d adjunct
+	// gqy69 body
+	// j2gb2 chiffon
+	// hvns9 thermos
 }
 
 // Two resources a person names the same keep their ids apart: each is
@@ -65,7 +65,7 @@ func ExampleIndex_New() {
 // shared name alone is refused, listing what to type instead (E3).
 func ExampleIndex_Rename() {
 	ix := mnemo.NewIndex(mnemo.Config{})
-	for _, id := range []string{"j7r9w", "d3wj1"} { // cedar and dove
+	for _, id := range []string{"j7rae", "d3wf1"} { // cedar and daisy
 		if err := ix.Add(mnemo.Entry{ID: id}); err != nil {
 			panic(err)
 		}
@@ -90,17 +90,17 @@ func ExampleIndex_Rename() {
 // now refused rather than sent to the wrong one (E4).
 func ExampleJoin() {
 	east, west := mnemo.NewIndex(mnemo.Config{}), mnemo.NewIndex(mnemo.Config{})
-	if err := east.Add(mnemo.Entry{ID: "a4m10"}); err != nil { // amber
+	if err := east.Add(mnemo.Entry{ID: "a4m17"}); err != nil { // amber
 		panic(err)
 	}
-	if err := west.Add(mnemo.Entry{ID: "a9t10"}); err != nil { // amber too
+	if err := west.Add(mnemo.Entry{ID: "a9t17"}); err != nil { // amber too
 		panic(err)
 	}
 	all := mnemo.NewJoin()
 	if err := all.Add("east", east); err != nil {
 		panic(err)
 	}
-	s, _ := all.Show("east", "a4m10")
+	s, _ := all.Show("east", "a4m17")
 	fmt.Println(mnemo.Format(s))
 
 	if err := all.Add("west", west); err != nil {
@@ -115,7 +115,7 @@ func ExampleJoin() {
 	if err := all.Remove("west"); err != nil {
 		panic(err)
 	}
-	s, _ = all.Show("east", "a4m10")
+	s, _ = all.Show("east", "a4m17")
 	fmt.Println(mnemo.Format(s))
 	// Output:
 	// amber
@@ -132,9 +132,9 @@ func ExampleJoin_Show() {
 		label string
 		e     mnemo.Entry
 	}{
-		{"east", mnemo.Entry{ID: "t6zsf"}}, // tiger
-		{"west", mnemo.Entry{ID: "t6zsf"}}, // the same id, handed out out of touch
-		{"north", mnemo.Entry{ID: "t6zsf", Name: "kite"}},
+		{"east", mnemo.Entry{ID: "t6z15"}}, // lion
+		{"west", mnemo.Entry{ID: "t6z15"}}, // the same id, handed out out of touch
+		{"north", mnemo.Entry{ID: "t6z15", Name: "kite"}},
 	} {
 		ix := mnemo.NewIndex(mnemo.Config{})
 		if err := ix.Add(s.e); err != nil {
@@ -145,27 +145,27 @@ func ExampleJoin_Show() {
 		}
 	}
 	for _, l := range all.Labels() {
-		s, _ := all.Show(l, "t6zsf")
+		s, _ := all.Show(l, "t6z15")
 		fmt.Println(mnemo.Format(s))
 	}
 	// Output:
-	// east:tiger
+	// east:lion
 	// kite
-	// west:tiger
+	// west:lion
 }
 
 // New through a join hands out an id in one space, ranked against all of
 // them: its word is unused in every space.
 func ExampleJoin_New() {
 	east, west := mnemo.NewIndex(mnemo.Config{}), mnemo.NewIndex(mnemo.Config{})
-	if err := west.Add(mnemo.Entry{ID: "kjk5q"}); err != nil { // novelist
+	if err := west.Add(mnemo.Entry{ID: "kjk5q"}); err != nil { // museum
 		panic(err)
 	}
 	all := mnemo.NewJoin()
 	_ = all.Add("east", east)
 	_ = all.Add("west", west)
 
-	// The seed of Example, which alone hands out kjk5q, novelist.
+	// The seed of Example, which alone hands out kjk5q, museum.
 	e, err := all.New("east", now, rand.New(rand.NewPCG(1, 1)))
 	if err != nil {
 		panic(err)
@@ -173,8 +173,8 @@ func ExampleJoin_New() {
 	fmt.Println(e.ID, e.Name)
 	fmt.Println(len(all.Resolve(e.Name)), "match", e.Name)
 	// Output:
-	// d4xn2 squash
-	// 1 match squash
+	// d4xn2 sorrel
+	// 1 match sorrel
 }
 
 // Remove frees the id at once, but its word goes to the back of the
@@ -183,10 +183,10 @@ func ExampleJoin_New() {
 // (E5). The program saves Freed and gives it back after a restart.
 func ExampleIndex_Remove() {
 	ix := mnemo.NewIndex(mnemo.Config{})
-	if err := ix.Add(mnemo.Entry{ID: "a4m10"}); err != nil { // amber
+	if err := ix.Add(mnemo.Entry{ID: "a4m17"}); err != nil { // amber
 		panic(err)
 	}
-	if err := ix.Remove("a4m10", now); err != nil {
+	if err := ix.Remove("a4m17", now); err != nil {
 		panic(err)
 	}
 	saved := ix.Freed()
@@ -217,21 +217,21 @@ func ExampleIndex_Remove() {
 // an id.
 func ExampleIndex_Resolve() {
 	ix := mnemo.NewIndex(mnemo.Config{})
-	for _, id := range []string{"a4m10", "j7r9w", "f2jp2", "s9gt7", "d3wj1", "k8pyf"} {
+	for _, id := range []string{"a4m17", "j7rae", "f2jn2", "s91kk", "d3wf1", "k8pz1"} {
 		if err := ix.Add(mnemo.Entry{ID: id}); err != nil {
 			panic(err)
 		}
 	}
-	for _, in := range []string{"kite", "ki", "Harp", "f2", "d3wj1", "c", "zebra"} {
+	for _, in := range []string{"koala", "ko", "Sitar", "f2", "d3wf1", "c", "zebra"} {
 		fmt.Printf("%-6s %v\n", in, ix.Resolve(in))
 	}
 	// Output:
-	// kite   [{k8pyf kite}]
-	// ki     [{k8pyf kite}]
-	// Harp   [{s9gt7 harp}]
-	// f2     [{f2jp2 flint}]
-	// d3wj1  [{d3wj1 dove}]
-	// c      [{j7r9w cedar}]
+	// koala  [{k8pz1 koala}]
+	// ko     [{k8pz1 koala}]
+	// Sitar  [{s91kk sitar}]
+	// f2     [{f2jn2 flint}]
+	// d3wf1  [{d3wf1 daisy}]
+	// c      [{j7rae cedar}]
 	// zebra  []
 }
 

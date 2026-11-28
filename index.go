@@ -380,8 +380,8 @@ func (ix *Index) Show(id string) (Shown, bool) {
 
 // Resolve reads a handle back: a name, a name's prefix, an id, an id's
 // prefix, or a shown form ("amber jk"). Case doesn't matter. An exact name
-// or id wins over a prefix, so "dove" reaches the entry named dove even
-// when an id starts with "dove". An input with a space label ("east:amber")
+// or id wins over a prefix, so "deck" reaches the entry named deck even
+// when an id starts with "deck". An input with a space label ("east:amber")
 // matches nothing here: [Join.Resolve] reads those.
 //
 // It answers every entry the input matches, ordered by id, and nil when
