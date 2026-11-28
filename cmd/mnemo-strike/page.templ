@@ -57,7 +57,14 @@ templ Page(g *Game) {
 			if g.Paused {
 				<div id="paused" class="over">
 					<div class="big">paused</div>
-					<div class="dim">esc or enter to go on · m sound { soundState(g) } · ctrl+q to quit</div>
+					<div class="menu">
+						<div><b>esc</b> go on</div>
+						<div><b>r</b> restart</div>
+						<div class={ templ.KV("on", g.Mode == Names) }><b>1</b> new game: names</div>
+						<div class={ templ.KV("on", g.Mode == IDs) }><b>2</b> new game: plx ids</div>
+						<div><b>m</b> sound { soundState(g) }</div>
+						<div><b>ctrl+q</b> quit</div>
+					</div>
 				</div>
 			}
 			if g.Over {

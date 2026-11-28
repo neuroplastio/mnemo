@@ -388,6 +388,17 @@ func (g *Game) key(k string) {
 		case "m":
 			g.Muted = g.sfx.toggle()
 			g.sfx.play("mute")
+		case "r", "1", "2":
+			switch k {
+			case "1":
+				g.Mode = Names
+			case "2":
+				g.Mode = IDs
+			}
+			g.pausedFor += g.wall().Sub(g.pausedAt)
+			g.Paused = false
+			g.reset()
+			g.sfx.play("start")
 		}
 		return
 	}

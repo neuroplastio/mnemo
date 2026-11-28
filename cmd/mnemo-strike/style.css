@@ -76,3 +76,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060d; col
 .mode { padding: 4px 12px; border-radius: 6px; color: #8c97bd; }
 .mode.on { color: #e6ebff; background: #1b2a6b; }
 .paused .al, .paused .al .ship, .paused .beam, .paused .boom i { animation-play-state: paused; }
+.menu { display: grid; grid-template-columns: auto; gap: 4px; margin-top: 10px; color: #8c97bd; text-align: left; }
+.menu div { padding: 3px 14px; border-radius: 6px; }
+.menu b { display: inline-block; min-width: 4.5em; color: #ffd76a; }
+.menu .on { color: #e6ebff; background: #1b2a6b; }
