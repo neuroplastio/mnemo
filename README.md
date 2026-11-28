@@ -104,7 +104,8 @@ fmt.Println(mnemo.Format(s))
 uses. The join keeps its own tally of every space's ids and names. A space is
 merged in when it joins and taken out when it leaves, and each index tells
 its joins of every change as it happens, so nothing is rebuilt. Indexes and
-joins are safe for concurrent use.
+joins are safe for concurrent use, and their reads run together. The
+`*rand.Rand` is not: give each goroutine its own, or guard a shared one.
 
 ## The generator
 

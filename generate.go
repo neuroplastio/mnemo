@@ -3,11 +3,15 @@ package mnemo
 import (
 	"math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 )
 
+// A candidate keeps its id as bytes, so that only the one handed out
+// becomes a string.
 type candidate struct {
-	id, word  string
+	id        [IDLen]byte
+	word      string
 	used      bool
 	nearLive  bool
 	nameAge   int
@@ -27,15 +31,24 @@ type field struct {
 }
 
 // mint picks a new id under cfg against f; [Join.New] lists the ranks.
+// candidates pools mint's buffer. It holds no reference once put back:
+// a candidate's word is the list's own string.
+var candidates = sync.Pool{New: func() any { return new([]candidate) }}
+
 func mint(cfg *Config, f field, now time.Time, r *rand.Rand) (Entry, error) {
-	var cands []candidate
+	buf := candidates.Get().(*[]candidate)
+	defer candidates.Put(buf)
+	cands := (*buf)[:0]
+	defer func() { *buf = cands[:0] }()
 	for round := 0; round < 64 && len(cands) == 0; round++ {
 		for range cfg.Candidates {
-			id := encodeID(r.Uint32() & (1<<(5*IDLen) - 1))
+			var b [IDLen]byte
+			encodeIDTo(&b, r.Uint32()&(1<<(5*IDLen)-1))
+			id := string(b[:]) // doesn't escape: on the stack
 			if !ValidID(id) || f.t.idCount(id) > 0 {
 				continue
 			}
-			cands = append(cands, score(cfg, f, id, now))
+			cands = append(cands, score(cfg, f, b, now))
 		}
 	}
 	if len(cands) == 0 {
@@ -59,12 +72,13 @@ func mint(cfg *Config, f field, now time.Time, r *rand.Rand) (Entry, error) {
 		}
 	}
 	c := keep[r.IntN(len(keep))]
-	return Entry{ID: c.id, Name: c.word}, nil
+	return Entry{ID: string(c.id[:]), Name: c.word}, nil
 }
 
-func score(cfg *Config, f field, id string, now time.Time) candidate {
+func score(cfg *Config, f field, b [IDLen]byte, now time.Time) candidate {
+	id := string(b[:]) // doesn't escape: on the stack
 	word := cfg.Words.ForID(id)
-	c := candidate{id: id, word: word, used: f.t.names[word] > 0}
+	c := candidate{id: b, word: word, used: f.t.names[word] > 0}
 	list := cfg.Words.list
 	for _, n := range cfg.Words.neighbours(word) {
 		if f.t.names[list[n]] > 0 {

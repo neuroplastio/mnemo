@@ -382,7 +382,7 @@ func TestFreedPastRememberIsNeverFreed(t *testing.T) {
 	cfg := ix.cfg
 	f := field{t: &ix.t, freed: []*freedSet{&ix.freed}}
 	ix.AddFreed(Freed{Name: "amber", At: t0})
-	c := score(&cfg, f, "a4m10", t0.Add(400*24*time.Hour))
+	c := score(&cfg, f, [IDLen]byte([]byte("a4m10")), t0.Add(400*24*time.Hour))
 	if never := windows(&cfg, cfg.Remember); c.nameAge != never {
 		t.Errorf("nameAge %d, want never (%d)", c.nameAge, never)
 	}

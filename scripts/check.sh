@@ -21,7 +21,7 @@ echo "== test"
 "$GO" test ./...
 
 echo "== race"
-"$GO" test -race -run 'TestJoinConcurrent' -count 1 .
+"$GO" test -race -run 'TestJoinConcurrent|TestRaceAll' -count 1 .
 
 echo "== mnemo-strike"
 "$GO" -C cmd/mnemo-strike vet ./...

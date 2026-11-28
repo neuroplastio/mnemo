@@ -252,6 +252,9 @@ func (j *Join) Resolve(input string) []Match {
 // It picks uniformly among what is left, so two programs with the same
 // spaces still draw different ids. It refuses a label the join doesn't
 // have ([ErrMissing]).
+//
+// Like [Index.New], it draws from r for the length of the call: give each
+// goroutine its own source, or guard a shared one.
 func (j *Join) New(label string, now time.Time, r *rand.Rand) (Entry, error) {
 	j.mu.RLock()
 	m, ok := j.members[label]

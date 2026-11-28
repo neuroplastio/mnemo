@@ -42,5 +42,7 @@
 // entries itself, and gives them back with [Index.Add] when it starts.
 // [Index.Remove] leaves [Freed] records behind, which the program saves
 // too ([Index.Freed]) and gives back with [Index.AddFreed]. Indexes and
-// joins are safe for concurrent use.
+// joins are safe for concurrent use, and their reads run together; the
+// random source is the program's to guard, or to give each goroutine its
+// own.
 package mnemo

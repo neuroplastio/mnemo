@@ -89,11 +89,11 @@ type Config struct {
 // spaces, another machine's say, keeps an Index for each and joins them
 // ([Join]) to show and resolve across them.
 //
-// An Index is safe for concurrent use.
+// An Index is safe for concurrent use, and its reads run together.
 type Index struct {
 	cfg Config
 
-	mu      sync.Mutex
+	mu      sync.RWMutex      // reads share it; Join locks it before its own
 	entries map[string]*Entry // id → entry
 	t       tally
 	freed   freedSet
@@ -168,15 +168,15 @@ func printable(s string) bool {
 
 // Len is the number of entries.
 func (ix *Index) Len() int {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	return len(ix.entries)
 }
 
 // Get is the entry with id, and false if the index has none.
 func (ix *Index) Get(id string) (Entry, bool) {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	e, ok := ix.entries[id]
 	if !ok {
 		return Entry{}, false
@@ -186,8 +186,8 @@ func (ix *Index) Get(id string) (Entry, bool) {
 
 // Entries are every entry, ordered by id.
 func (ix *Index) Entries() []Entry {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	out := make([]Entry, 0, len(ix.entries))
 	for _, e := range ix.entries {
 		out = append(out, *e)
@@ -291,8 +291,8 @@ func (ix *Index) Remove(id string, now time.Time) error {
 // older than [Config.Remember] are dropped the next time the index hands
 // out an id.
 func (ix *Index) Freed() []Freed {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	out := make([]Freed, 0, len(ix.freed.name)+len(ix.freed.prefix))
 	for name, at := range ix.freed.name {
 		out = append(out, Freed{Name: name, At: at})
@@ -369,8 +369,8 @@ func (ix *Index) pruneLocked(now time.Time) {
 // It reports false when the index has no such id. Across several spaces,
 // [Join.Show] answers instead.
 func (ix *Index) Show(id string) (Shown, bool) {
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	e, ok := ix.entries[id]
 	if !ok {
 		return Shown{}, false
@@ -393,8 +393,8 @@ func (ix *Index) Resolve(input string) []Entry {
 	if !ok || q.label != "" {
 		return nil
 	}
-	ix.mu.Lock()
-	defer ix.mu.Unlock()
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
 	var exact, near []Entry
 	for _, e := range ix.entries {
 		switch x, n := q.match(*e); {
@@ -416,6 +416,10 @@ func (ix *Index) Resolve(input string) []Entry {
 // program that shows several spaces together hands out ids with
 // [Join.New], so that the new word is unused across all of them. The
 // generator's ranks are on [Join.New].
+//
+// New draws from r for the length of the call, and a [rand.Rand] is not
+// safe for concurrent use: give each goroutine its own, or guard a shared
+// one.
 func (ix *Index) New(now time.Time, r *rand.Rand) (Entry, error) {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()

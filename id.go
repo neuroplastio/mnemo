@@ -38,11 +38,15 @@ func ValidID(id string) bool {
 
 func encodeID(v uint32) string {
 	var b [IDLen]byte
+	encodeIDTo(&b, v)
+	return string(b[:])
+}
+
+func encodeIDTo(b *[IDLen]byte, v uint32) {
 	for i := IDLen - 1; i >= 0; i-- {
 		b[i] = Alphabet[v&31]
 		v >>= 5
 	}
-	return string(b[:])
 }
 
 func decodeBits(s string) uint32 {
