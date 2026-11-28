@@ -18,3 +18,4 @@ words:
 	./scripts/fetch-words.sh "$(SRC)"
 	$(GO) run ./cmd/mnemo-words -src "$(SRC)" > words/v1.txt.new
 	mv words/v1.txt.new words/v1.txt
+	$(GO) test -run TestWords1Near -update-near -count 1 .

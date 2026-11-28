@@ -10,6 +10,14 @@ import (
 //go:embed words/v1.txt
 var words1 string
 
+// words1Near is Words1's table of neighbours, made with the list so that no
+// program pays to build it: each pair of confusable words, i before j, as
+// two little-endian uint16 positions, in order. TestWords1Near holds it to
+// the table buildNear makes.
+//
+//go:embed words/v1.near
+var words1Near string
+
 // Words is a versioned word list, safe for concurrent use. Its order is
 // part of the format: an id's last three characters pick a word by
 // position, so a released list never changes, and a new list is a new
@@ -20,15 +28,21 @@ type Words struct {
 	bits    uint
 	index   map[string]int
 
-	nearOnce sync.Once
-	near     [][]int32
+	nearOnce  sync.Once
+	near      [][]int32
+	nearPairs string // a shipped table, read on first use instead of built
 }
 
 // Words1 is the first list: 2,048 concrete, common English nouns of 4 to 8
 // letters, each at least 2 edits from every other, none sounding like
 // another, and no two starting with the same four letters. cmd/mnemo-words
 // builds it from openly licensed dictionaries; NOTICE names them.
-var Words1 = mustWords("1", strings.Fields(words1))
+var Words1 = withNear(mustWords("1", strings.Fields(words1)), words1Near)
+
+func withNear(w *Words, pairs string) *Words {
+	w.nearPairs = pairs
+	return w
+}
 
 func mustWords(version string, list []string) *Words {
 	w, err := NewWords(version, list)
@@ -41,7 +55,9 @@ func mustWords(version string, list []string) *Words {
 // NewWords checks a list and makes it usable, for a program that brings
 // its own. It needs a power of two between 2 and 32,768 words, each
 // lowercase a–z, none repeated. The version is the program's name for the
-// list.
+// list. The first New with the list compares every pair of its words to
+// find the ones a person could take for each other, which for 2,048 words
+// takes tens of milliseconds; Words1 ships that table instead.
 func NewWords(version string, list []string) (*Words, error) {
 	n := len(list)
 	if n < 2 || n > 1<<15 || n&(n-1) != 0 {
@@ -101,6 +117,10 @@ func (w *Words) neighbours(word string) []int32 {
 }
 
 func (w *Words) buildNear() {
+	if near, ok := nearFromPairs(len(w.list), w.nearPairs); ok {
+		w.near = near
+		return
+	}
 	n := len(w.list)
 	hist := make([][26]int8, n)
 	for i, s := range w.list {
@@ -120,6 +140,40 @@ func (w *Words) buildNear() {
 			w.near[j] = append(w.near[j], int32(i))
 		}
 	}
+}
+
+// nearFromPairs reads a table of neighbours for n words from its pairs,
+// as words1Near holds them. It is false if pairs is empty or isn't a
+// table for n words.
+func nearFromPairs(n int, pairs string) ([][]int32, bool) {
+	if pairs == "" || len(pairs)%4 != 0 {
+		return nil, false
+	}
+	pair := func(k int) (int, int) {
+		return int(pairs[k]) | int(pairs[k+1])<<8, int(pairs[k+2]) | int(pairs[k+3])<<8
+	}
+	deg := make([]int, n)
+	for k := 0; k < len(pairs); k += 4 {
+		i, j := pair(k)
+		if i >= j || j >= n {
+			return nil, false
+		}
+		deg[i]++
+		deg[j]++
+	}
+	flat := make([]int32, len(pairs)/2)
+	near := make([][]int32, n)
+	off := 0
+	for i, d := range deg {
+		near[i] = flat[off : off : off+d]
+		off += d
+	}
+	for k := 0; k < len(pairs); k += 4 {
+		i, j := pair(k)
+		near[i] = append(near[i], int32(j))
+		near[j] = append(near[j], int32(i))
+	}
+	return near, true
 }
 
 func confusable(a, b string, ha, hb *[26]int8) bool {

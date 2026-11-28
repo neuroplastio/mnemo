@@ -161,7 +161,9 @@ them.
   length, stability, stale handles, refusals, clashes, typing cost and kept
   entropy, against random ids and counters: `make sim`.
 - `cmd/mnemo-words` builds the word list: `make words SRC=<dir>` fetches
-  its sources into a directory and builds.
+  its sources into a directory and builds it, and then its table of words
+  a person could take for each other (`words/v1.near`), which ships with
+  the list so no program builds it at run time.
 - `cmd/mnemo-strike`, in its own module, is a typing game on the handles for
   a [hotty](https://github.com/neuroplastio/hotty) terminal, built on
   [hotty-surf](https://github.com/neuroplastio/hotty-surf). Aliens fall,

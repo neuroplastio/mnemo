@@ -19,7 +19,9 @@ decisions, the open work and the journal.
 - **Nothing panics on any input** a person can type: `FuzzInput` keeps it
   so. Run it capped (`-parallel 4`) after changing input handling.
 - **A word list's order is its format.** A new list is a new version
-  (`words/v2.txt`, `Words2`); never reorder or edit a released one.
+  (`words/v2.txt`, `Words2`); never reorder or edit a released one. Its
+  table of confusable words (`words/v1.near`) is made with it, and
+  `TestWords1Near` holds the two together.
 - **Docs are checked like code.** The godoc documents every exported
   identifier. The examples in `example_test.go` follow the design's E1–E6
   and are goldens: a generator change that moves them is a change to judge,
