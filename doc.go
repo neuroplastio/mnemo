@@ -17,12 +17,12 @@
 //
 // # Spaces
 //
-// A program that knows several spaces, its own and those of other
-// machines, say, keeps an Index for each and puts them in a [Join] under
-// labels it picks. The join shows and resolves across them all, and hands
-// out ids that every space keeps apart from ([Join.New]). Only an id two
-// spaces both hold brings the label in front: "east:amber". Spaces join
-// and leave at run time, and nothing is rebuilt when they do.
+// A program that knows several spaces keeps an Index for each and puts
+// them in a [Join] under labels it picks. The join shows and resolves
+// across them all, and hands out ids that every space keeps apart from
+// ([Join.New]). Only an id two spaces both hold brings the label in front:
+// "east:amber". Spaces join and leave at run time, and nothing is rebuilt
+// when they do.
 //
 // What a space is, and what kinds of resource it holds, is the program's
 // to know: an id carries neither.

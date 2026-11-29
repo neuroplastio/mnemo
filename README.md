@@ -60,8 +60,8 @@ in [`example_test.go`](example_test.go) and on
 
 ## Spaces
 
-A program that also knows other spaces, other machines' ids say, keeps an
-`Index` for each and puts them in a `Join` under labels it picks. Here
+A program that also knows other spaces keeps an `Index` for each and puts
+them in a `Join` under labels it picks. Here
 `east` and `west` each hold an `amber`:
 
 ```go

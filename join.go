@@ -11,10 +11,9 @@ import (
 )
 
 // A Join shows and resolves several spaces together, each an [Index] under
-// a label the program picks: its own space, and one for each other machine
-// it knows of, say. An entry is shown in the shortest form that tells it
-// from every entry of every space, and only an id two spaces both hold
-// brings the label in front ("east:amber").
+// a label the program picks. An entry is shown in the shortest form that
+// tells it from every entry of every space, and only an id two spaces both
+// hold brings the label in front ("east:amber").
 //
 // Spaces join and leave at any time ([Join.Add], [Join.Remove]), from any
 // goroutine. The Join keeps its own tally of every space's ids and names,

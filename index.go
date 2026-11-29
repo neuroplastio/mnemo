@@ -86,8 +86,8 @@ type Config struct {
 // An Index is one space: ids are unique in it, and it hands out new ones.
 // It holds the space's entries and the records of those it removed. A
 // program with one space uses an Index alone; one that also knows other
-// spaces, another machine's say, keeps an Index for each and joins them
-// ([Join]) to show and resolve across them.
+// spaces keeps an Index for each and joins them ([Join]) to show and
+// resolve across them.
 //
 // An Index is safe for concurrent use, and its reads run together.
 type Index struct {

@@ -10,12 +10,13 @@
 //   - idonly: random ids shown as their shortest unique prefix, no words.
 //   - counter: today's numbered ids, p-1, p-2, ….
 //
-// Workload: Poisson arrivals at -rate per machine per day, exponential
-// lifetimes with mean -live/-rate days, so about -live entries are alive
-// on each machine. Each machine is a space, an index of its own, and sees
-// the others through a join. With -machines above 1, machines work alone
-// until -join, when every machine's join takes in the others' spaces, and
-// stay in touch. Metrics are measured from machine 0's view, once a day.
+// Workload: each scenario has one or more spaces, each an index of its own
+// that sees the others through a join. Entries arrive in each space as a
+// Poisson process, rate a day, and live an exponential time with mean
+// live/rate days, so about live entries are alive in each. With more than
+// one space, the spaces work alone until day join, when every space's join
+// takes in the others', and stay joined. Metrics are measured from space
+// 0's view, once a day.
 package main
 
 import (
@@ -33,20 +34,20 @@ import (
 )
 
 type scenario struct {
-	name     string
-	live     float64
-	rate     float64
-	machines int
-	join     int
-	days     int
+	name   string
+	live   float64
+	rate   float64
+	spaces int
+	join   int
+	days   int
 }
 
 var scenarios = []scenario{
-	{"one machine, 20 alive", 20, 25, 1, 0, 120},
-	{"one machine, 200 alive", 200, 200, 1, 0, 60},
-	{"one machine, 1000 alive", 1000, 1000, 1, 0, 30},
-	{"3 machines x 20, join day 30", 20, 25, 3, 30, 90},
-	{"5 machines x 100, join day 20", 100, 100, 5, 20, 60},
+	{"one space, 20 alive", 20, 25, 1, 0, 120},
+	{"one space, 200 alive", 200, 200, 1, 0, 60},
+	{"one space, 1000 alive", 1000, 1000, 1, 0, 30},
+	{"3 spaces x 20, join day 30", 20, 25, 3, 30, 90},
+	{"5 spaces x 100, join day 20", 100, 100, 5, 20, 60},
 }
 
 func main() {
@@ -66,7 +67,7 @@ func main() {
 		run = scenarios[n-1 : n]
 	}
 	for _, sc := range run {
-		fmt.Printf("## %s (%d days, %.0f created a day per machine)\n\n", sc.name, sc.days, sc.rate)
+		fmt.Printf("## %s (%d days, %.0f created a day per space)\n\n", sc.name, sc.days, sc.rate)
 		fmt.Println("| scheme | M1 shown chars, median / p95 | M1 word alone | M2 changed in life | M3 misdirected 1d / 7d / 30d | M4 refused 1d / 7d / 30d | M5 full-id clashes | M6 typed keys / cost, median |")
 		fmt.Println("|---|---|---|---|---|---|---|---|")
 		for _, scheme := range []string{"mnemo", "unsteered", "idonly", "counter"} {
@@ -81,7 +82,7 @@ func main() {
 }
 
 type live struct {
-	machine int
+	space   int
 	id      string
 	born    time.Time
 	dies    time.Time
@@ -119,8 +120,8 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 	if scheme == "unsteered" || scheme == "idonly" {
 		cfg.Candidates = 1
 	}
-	ix := make([]*mnemo.Index, sc.machines)
-	view := make([]*mnemo.Join, sc.machines)
+	ix := make([]*mnemo.Index, sc.spaces)
+	view := make([]*mnemo.Join, sc.spaces)
 	for m := range ix {
 		ix[m] = mnemo.NewIndex(cfg)
 		view[m] = mnemo.NewJoin()
@@ -128,7 +129,7 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 			panic(err)
 		}
 	}
-	joined := sc.machines == 1
+	joined := sc.spaces == 1
 	var alive []*live
 	lastShown := map[string]string{}
 	changedOnce := map[string]bool{}
@@ -137,12 +138,12 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 	counter := 0
 	meanLife := sc.live / sc.rate * float64(day)
 
-	key := func(l *live) string { return label(l.machine) + ":" + l.id }
+	key := func(l *live) string { return label(l.space) + ":" + l.id }
 	shownOf := func(l *live) (string, string) {
 		if scheme == "counter" {
 			return "p-" + strconv.Itoa(l.counter), ""
 		}
-		s, ok := view[0].Show(label(l.machine), l.id)
+		s, ok := view[0].Show(label(l.space), l.id)
 		if !ok {
 			return "", ""
 		}
@@ -151,13 +152,13 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 		}
 		return mnemo.Format(s), s.Space
 	}
-	visible := func(l *live) bool { return l.machine == 0 || joined }
+	visible := func(l *live) bool { return l.space == 0 || joined }
 
 	t := start
 	end := start.Add(time.Duration(sc.days) * day)
 	nextDay := start.Add(day)
 	for t.Before(end) {
-		dt := time.Duration(r.ExpFloat64() / (sc.rate * float64(sc.machines)) * float64(day))
+		dt := time.Duration(r.ExpFloat64() / (sc.rate * float64(sc.spaces)) * float64(day))
 		t = t.Add(dt)
 		for len(alive) > 0 {
 			if alive[0].dies.After(t) {
@@ -165,7 +166,7 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 			}
 			l := alive[0]
 			alive = alive[1:]
-			_ = ix[l.machine].Remove(l.id, l.dies)
+			_ = ix[l.space].Remove(l.id, l.dies)
 			if visible(l) {
 				res.ended++
 				if changedOnce[key(l)] {
@@ -189,9 +190,9 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 			snapshot(&res, view[0], alive, visible, shownOf, scheme, &pending, nextDay, lastShown, changedOnce, key)
 			nextDay = nextDay.Add(day)
 		}
-		m := r.IntN(sc.machines)
+		m := r.IntN(sc.spaces)
 		counter++
-		l := &live{machine: m, born: t, dies: t.Add(time.Duration(r.ExpFloat64() * meanLife)), counter: counter}
+		l := &live{space: m, born: t, dies: t.Add(time.Duration(r.ExpFloat64() * meanLife)), counter: counter}
 		e, err := view[m].New(label(m), t, r)
 		if err != nil {
 			panic(err)
@@ -213,7 +214,7 @@ func simulate(sc scenario, scheme string, seed uint64) result {
 	return res
 }
 
-func label(m int) string { return "m" + strconv.Itoa(m) }
+func label(m int) string { return "s" + strconv.Itoa(m) }
 
 func snapshot(res *result, view *mnemo.Join, alive []*live, visible func(*live) bool,
 	shownOf func(*live) (string, string), scheme string, pending *[]check, now time.Time,
@@ -292,7 +293,7 @@ func typed(view *mnemo.Join, l *live, form, scheme string) (int, float64) {
 	if scheme == "counter" || scheme == "idonly" {
 		return len(form), mnemo.QWERTY.Cost(form)
 	}
-	space := label(l.machine)
+	space := label(l.space)
 	got, _ := view.Get(space, l.id)
 	best, bestCost := len(form), math.Inf(1)
 	for n := 1; n <= len(got.Name); n++ {
@@ -370,7 +371,7 @@ func quantileF(v []float64, q float64) float64 {
 	return s[int(q*float64(len(s)-1))]
 }
 
-// twinTest is M5: two machines start from the same index and each hands
+// twinTest is M5: two spaces start from the same index and each hands
 // out m ids alone, with its own seed. The ids they share give the bits the
 // generator keeps: log2(m² / shared).
 func twinTest(seed uint64) {
@@ -379,7 +380,7 @@ func twinTest(seed uint64) {
 	const words = 50
 	fmt.Println("## M5, kept entropy (twin test)")
 	fmt.Println()
-	fmt.Printf("Two machines with the same index each hand out %d ids alone; %d runs. Ideal is %.1f bits.\n\n", m, runs, math.Log2(28400800))
+	fmt.Printf("Two spaces with the same index each hand out %d ids alone; %d runs. Ideal is %.1f bits.\n\n", m, runs, math.Log2(28400800))
 	fmt.Println("| index size | scheme | shared ids per run | effective bits | shared words among each side's first 50 |")
 	fmt.Println("|---|---|---|---|---|")
 	for _, n := range []int{0, 20, 200} {

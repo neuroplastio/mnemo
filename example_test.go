@@ -84,10 +84,10 @@ func ExampleIndex_Rename() {
 	// build j
 }
 
-// A second space joins, another machine's say, with a resource of the
-// same word. Both shown forms grow by the prefix that tells them apart;
-// the ids don't change, and the word alone, from yesterday's message, is
-// now refused rather than sent to the wrong one (E4).
+// A second space joins, with a resource of the same word. Both shown
+// forms grow by the prefix that tells them apart; the ids don't change,
+// and the word alone, from yesterday's message, is now refused rather than
+// sent to the wrong one (E4).
 func ExampleJoin() {
 	east, west := mnemo.NewIndex(mnemo.Config{}), mnemo.NewIndex(mnemo.Config{})
 	if err := east.Add(mnemo.Entry{ID: "a4m17"}); err != nil { // amber
